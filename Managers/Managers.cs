@@ -7,7 +7,7 @@ namespace externallol.Managers
 {
     public class _Managers // supporting class for loading all managers at once
     {
-        public static void _Load()
+        public static void Load()
         {
             CoroutineManager.Instance.StartCoroutine(AdminManager.WaitForAdminPanel());
             AdminManager.LoadWatermark();

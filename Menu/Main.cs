@@ -38,7 +38,8 @@ public class Main : MonoBehaviour
 
         GameObject roomObject = new GameObject("room_mods_node");
         roomObject.AddComponent<Mods.Room>();
-        ServerSyncPos = VRRig.LocalRig?.transform.position ?? ServerSyncPos;
+        if (PlayerGuard.HasLocalRig)
+            ServerSyncPos = VRRig.LocalRig.transform.position;
         IsSteam = PlayFabAuthenticator.instance.platform;
         Init();
     }
@@ -165,10 +166,7 @@ public class Main : MonoBehaviour
     {
         buttonText = "Home",
         displayText = () => "Home",
-        method = () =>
-        {
-            SetCategory("Main");
-        },
+        method = GoHome,
         mode = ButtonMode.Action,
         toolTip = "Returns to the main menu."
     };
@@ -234,13 +232,19 @@ public class Main : MonoBehaviour
             rightTrigger = ControllerInputPoller.instance.rightControllerIndexFloat;
             leftTriggerPressed = ControllerInputPoller.instance.leftIndexPressed;
             rightTriggerPressed = ControllerInputPoller.instance.rightIndexPressed;
-            lHand = GorillaTagger.Instance.leftHandTransform;
-            rHand = GorillaTagger.Instance.rightHandTransform;
+            if (GorillaTagger.Instance != null)
+            {
+                lHand = GorillaTagger.Instance.leftHandTransform;
+                rHand = GorillaTagger.Instance.rightHandTransform;
+            }
             susPC = !XRSettings.isDeviceActive;
 
-            ServerPos = ServerPos == Vector3.zero ? ServerSyncPos : Vector3.Lerp(ServerPos, VRRig.LocalRig.SanitizeVector3(ServerSyncPos), VRRig.LocalRig.lerpValueBody * 0.66f);
-            ServerLeftHandPos = ServerLeftHandPos == Vector3.zero ? ServerSyncLeftHandPos : Vector3.Lerp(ServerLeftHandPos, VRRig.LocalRig.SanitizeVector3(ServerSyncLeftHandPos), VRRig.LocalRig.lerpValueBody);
-            ServerRightHandPos = ServerRightHandPos == Vector3.zero ? ServerSyncRightHandPos : Vector3.Lerp(ServerRightHandPos, VRRig.LocalRig.SanitizeVector3(ServerSyncRightHandPos), VRRig.LocalRig.lerpValueBody);
+            if (PlayerGuard.HasLocalRig)
+            {
+                ServerPos = ServerPos == Vector3.zero ? ServerSyncPos : Vector3.Lerp(ServerPos, VRRig.LocalRig.SanitizeVector3(ServerSyncPos), VRRig.LocalRig.lerpValueBody * 0.66f);
+                ServerLeftHandPos = ServerLeftHandPos == Vector3.zero ? ServerSyncLeftHandPos : Vector3.Lerp(ServerLeftHandPos, VRRig.LocalRig.SanitizeVector3(ServerSyncLeftHandPos), VRRig.LocalRig.lerpValueBody);
+                ServerRightHandPos = ServerRightHandPos == Vector3.zero ? ServerSyncRightHandPos : Vector3.Lerp(ServerRightHandPos, VRRig.LocalRig.SanitizeVector3(ServerSyncRightHandPos), VRRig.LocalRig.lerpValueBody);
+            }
 
             if (IsSteam)
             {
@@ -318,6 +322,12 @@ public class Main : MonoBehaviour
                         dropMenu &&
                         !keyboardOpen);
             }
+
+            if (menu != null &&
+                !menuClosing)
+                HandleMenuPointer(keyboardMode);
+
+            Preferences.Tick();
         }
         catch (Exception exc)
         {
@@ -410,36 +420,74 @@ public class Main : MonoBehaviour
         catch { }
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Menu construction helpers
+    // ------------------------------------------------------------------------------------------
+
+    private static Mesh       cubeMesh;
+    private static Material   cubeMaterial;
+    private static GameObject desktopBackdrop;
+    private static Renderer   desktopBackdropRenderer;
+    private static Color32    desktopBackdropColor;
+    private static GameObject shoulderVirtualCamera;
+
+    // Pointer state (see HandleMenuPointer).
+    private static bool  pointerLatched = true;
+    private static float nextPressTime;
+    private static bool  warnedNoPointer;
+
+    // Labels read along the menu's -Y axis, are "up" along +Z and face +X (out of the menu front).
+    private static readonly Quaternion LabelRotation = Quaternion.Euler(180f, 90f, 90f);
+    private const float LabelLift = 0.0015f; // metres in front of the surface the label sits on
+
+    /// <summary>One shared cube mesh/material, so menu pieces don't each pay for CreatePrimitive.</summary>
+    private static void EnsureCubeAssets()
+    {
+        if (cubeMesh != null && cubeMaterial != null)
+            return;
+
+        GameObject template = GameObject.CreatePrimitive(PrimitiveType.Cube);
+
+        cubeMesh     = template.GetComponent<MeshFilter>().sharedMesh;
+        cubeMaterial = template.GetComponent<MeshRenderer>().sharedMaterial;
+
+        Destroy(template);
+    }
+
+    /// <summary>A renderer-only cube (no collider/rigidbody): menu pieces are hit-tested by MenuInput.</summary>
+    private static GameObject CreateCube(string name, Transform parent)
+    {
+        EnsureCubeAssets();
+
+        GameObject cube = new(name);
+
+        cube.AddComponent<MeshFilter>().sharedMesh       = cubeMesh;
+        cube.AddComponent<MeshRenderer>().sharedMaterial = cubeMaterial;
+
+        if (parent != null)
+            cube.transform.SetParent(parent, false);
+
+        return cube;
+    }
+
     public static void CreateMenu(bool playOpenAnimation = true)
     {
+        MenuInput.Clear();
 
-        menu = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        // A fresh open: a finger/mouse already resting on a button must leave before it counts.
+        if (playOpenAnimation)
+            pointerLatched = true;
 
-        Destroy(menu.GetComponent<Rigidbody>());
-        Destroy(menu.GetComponent<BoxCollider>());
-        Destroy(menu.GetComponent<Renderer>());
+        menu = new GameObject("menu");
 
         menu.transform.localScale = MenuScale;
 
         menuClosing = false;
 
-        menuBackground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        menuBackground = CreateCube("menu_background", menu.transform);
 
-        Destroy(menuBackground.GetComponent<Rigidbody>());
-        Destroy(menuBackground.GetComponent<BoxCollider>());
-
-        menuBackground.transform.SetParent(
-                menu.transform,
-                false);
-
-        menuBackground.transform.localRotation =
-                Quaternion.identity;
-
-        menuBackground.transform.localPosition =
-                new Vector3(
-                        0.5f,
-                        0f,
-                        0f);
+        menuBackground.transform.localRotation = Quaternion.identity;
+        menuBackground.transform.localPosition = new Vector3(0.5f, 0f, 0f);
 
         if (roundedButtons)
         {
@@ -450,10 +498,7 @@ public class Main : MonoBehaviour
                     buttonCornerSegments);
         }
         else
-        {
-            menuBackground.transform.localScale =
-                    menuSize;
-        }
+            menuBackground.transform.localScale = menuSize;
 
         CreateOutline(
                 menu.transform,
@@ -462,296 +507,112 @@ public class Main : MonoBehaviour
                 menuCornerRadius,
                 roundedButtons);
 
-        ColorChanger colorChanger =
-                menuBackground.AddComponent<ColorChanger>();
+        ColorChanger colorChanger = menuBackground.AddComponent<ColorChanger>();
 
-        colorChanger.colors =
-                backgroundColor;
-
-        colorChanger.spatialGradient =
-                buttonGradients;
-
-        colorChanger.verticalGradient =
-                verticalButtonGradients;
+        colorChanger.colors           = backgroundColor;
+        colorChanger.spatialGradient  = buttonGradients;
+        colorChanger.verticalGradient = verticalButtonGradients;
 
         // removed for iidk purposes
         //CreateWatermark();
 
-        canvasObject =
-                new GameObject("Menu Canvas");
+        canvasObject = new GameObject("Menu Canvas");
 
         canvasObject.transform.SetParent(
                 menu.transform,
                 true);
 
-        Canvas canvas =
-                canvasObject.AddComponent<Canvas>();
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
 
-        CanvasScaler canvasScaler =
-                canvasObject.AddComponent<CanvasScaler>();
+        CanvasScaler canvasScaler = canvasObject.AddComponent<CanvasScaler>();
 
         canvasObject.AddComponent<GraphicRaycaster>();
 
-        canvas.renderMode =
-                RenderMode.WorldSpace;
+        canvas.renderMode = RenderMode.WorldSpace;
 
-        canvasScaler.dynamicPixelsPerUnit =
-                1500f;
-
-        Text titleText = new GameObject
-        {
-            transform =
-                {
-                        parent = canvasObject.transform,
-                },
-        }.AddComponent<Text>();
-
-        titleText.font =
-                currentFont;
-
-        titleText.text =
-                PluginInfo.Name +
-                $" {PluginInfo.UseSimpleVersion()}" +
-                " <color=grey>[</color><color=white>" +
-                (pageNumber + 1) +
-                "</color><color=grey>]</color>";
-
-        titleText.fontSize = 1;
-        titleText.color = textColors[0];
-        titleText.supportRichText = true;
-        titleText.fontStyle = FontStyle.Italic;
-        titleText.alignment = TextAnchor.MiddleCenter;
-        titleText.resizeTextForBestFit = true;
-        titleText.resizeTextMinSize = 0;
-
-        RectTransform titleTransform =
-                titleText.GetComponent<RectTransform>();
-
-        titleTransform.localPosition =
-                Vector3.zero;
-
-        titleTransform.sizeDelta =
-                new Vector2(
-                        0.28f,
-                        0.05f);
-
-        titleTransform.position =
-                new Vector3(
-                        0.06f,
-                        0f,
-                        0.165f);
-
-        titleTransform.rotation =
-                Quaternion.Euler(
-                        180f,
-                        90f,
-                        90f);
-
-        if (fpsCounter)
-        {
-            fpsObject = new GameObject
-            {
-                transform =
-                    {
-                            parent = canvasObject.transform,
-                    },
-            }.AddComponent<Text>();
-
-            fpsObject.font =
-                    currentFont;
-
-            fpsObject.text =
-                    "FPS: " +
-                    Mathf.Ceil(
-                            1f /
-                            Time.unscaledDeltaTime);
-
-            fpsObject.color =
-                    textColors[0];
-
-            fpsObject.fontSize =
-                    1;
-
-            fpsObject.supportRichText =
-                    true;
-
-            fpsObject.fontStyle =
-                    FontStyle.Italic;
-
-            fpsObject.alignment =
-                    TextAnchor.MiddleCenter;
-
-            fpsObject.horizontalOverflow =
-                    HorizontalWrapMode.Overflow;
-
-            fpsObject.resizeTextForBestFit =
-                    true;
-
-            fpsObject.resizeTextMinSize =
-                    0;
-
-            RectTransform fpsTransform =
-                    fpsObject.GetComponent<RectTransform>();
-
-            fpsTransform.localPosition =
-                    Vector3.zero;
-
-            fpsTransform.sizeDelta =
-                    new Vector2(
-                            0.28f,
-                            0.02f);
-
-            fpsTransform.position =
-                    new Vector3(
-                            0.06f,
-                            0f,
-                            0.135f);
-
-            fpsTransform.rotation =
-                    Quaternion.Euler(
-                            180f,
-                            90f,
-                            90f);
-        }
+        canvasScaler.dynamicPixelsPerUnit = 1500f;
 
         if (disconnectButton)
-        {
-            GameObject disconnectbutton =
-                    GameObject.CreatePrimitive(
-                            PrimitiveType.Cube);
-
-            if (!UnityInput.Current.GetKey(keyboardButton))
-                disconnectbutton.layer = 2;
-
-            Destroy(
-                    disconnectbutton.GetComponent<Rigidbody>());
-
-            BoxCollider disconnectCollider =
-                    disconnectbutton.GetComponent<BoxCollider>();
-
-            disconnectCollider.isTrigger =
-                    true;
-
-            disconnectbutton.transform.SetParent(
-                    menu.transform,
-                    false);
-
-            disconnectbutton.transform.localRotation =
-                    Quaternion.identity;
-
-            disconnectbutton.transform.localPosition =
-                    new Vector3(
-                            0.56f,
-                            0f,
-                            0.6f);
-
-            Vector3 disconnectSize =
-                    buttonSize;
-
-            if (roundedButtons)
-            {
-                RoundedButtonMesh.Apply(
-                        disconnectbutton,
-                        disconnectSize,
-                        buttonCornerRadius,
-                        buttonCornerSegments);
-            }
-            else
-            {
-                disconnectbutton.transform.localScale =
-                        disconnectSize;
-            }
-
-            Button disconnectPress =
-                    disconnectbutton.AddComponent<Button>();
-
-            disconnectPress.relatedButton =
-                    GetIndex("Disconnect");
-
-            CreateOutline(
-                    menu.transform,
-                    disconnectbutton.transform.localPosition,
-                    disconnectSize,
-                    buttonCornerRadius,
-                    roundedButtons);
-
-            colorChanger =
-                    disconnectbutton.AddComponent<ColorChanger>();
-
-            colorChanger.colors =
-                    buttonColors[0];
-
-            colorChanger.spatialGradient =
-                    buttonGradients;
-
-            colorChanger.verticalGradient =
-                    verticalButtonGradients;
-
-            Text disconnectText = new GameObject
-            {
-                transform =
-                    {
-                            parent = canvasObject.transform,
-                    },
-            }.AddComponent<Text>();
-
-            disconnectText.text =
-                    "Disconnect";
-
-            disconnectText.font =
-                    currentFont;
-
-            disconnectText.fontSize =
-                    1;
-
-            disconnectText.color =
-                    textColors[0];
-
-            disconnectText.alignment =
-                    TextAnchor.MiddleCenter;
-
-            disconnectText.resizeTextForBestFit =
-                    true;
-
-            disconnectText.resizeTextMinSize =
-                    0;
-
-            RectTransform disconnectTransform =
-                    disconnectText.GetComponent<RectTransform>();
-
-            disconnectTransform.localPosition =
-                    new Vector3(
-                            0.064f,
-                            0f,
-                            0.23f);
-
-            disconnectTransform.sizeDelta =
-                    new Vector2(
-                            0.2f,
-                            0.03f);
-
-            disconnectTransform.rotation =
-                    Quaternion.Euler(
-                            180f,
-                            90f,
-                            90f);
-        }
+            CreateDisconnectButton();
 
         if (Settings.homeButton)
-        {
             CreateHomeButton();
-        }
 
         CreateMenuButtons();
+
+        // After the buttons, so the page count reflects the (clamped) page actually shown.
+        CreateMenuHeader();
 
         if (animateMenu &&
             playOpenAnimation)
         {
-            menu.transform.localScale =
-                    MenuScale *
-                    0.01f;
+            menu.transform.localScale = MenuScale * 0.01f;
         }
     }
+
+    private static string GetMenuTitle()
+    {
+        string location = IsSearching
+                                  ? "Search"
+                                  : CurrentCategory?.name ?? "Main";
+
+        return PluginInfo.Name +
+               $" {PluginInfo.UseSimpleVersion()}" +
+               //" <color=grey>[</color><color=white>" +
+               //location +
+               "</color> [<color=white>" +
+               (pageNumber + 1) +
+               "</color><color=grey>/</color><color=white>" +
+               (GetLastPage() + 1) +
+               "</color><color=grey>]</color>";
+    }
+
+    private static void CreateMenuHeader()
+    {
+        // Boxes are in menu-local space; these match where the title/FPS sat on the old layout.
+        CreateLabel(
+                GetMenuTitle(),
+                0.585f, 0f, 0.4314f,
+                0.9333f, 0.1307f,
+                textColors[0],
+                FontStyle.Italic,
+                1f, 1f);
+
+        if (!fpsCounter)
+            return;
+
+        fpsObject = CreateLabel(
+                "FPS: " + Mathf.Ceil(1f / Time.unscaledDeltaTime),
+                0.585f, 0f, 0.353f,
+                0.9333f, 0.0523f,
+                textColors[0],
+                FontStyle.Italic,
+                1f, 1f);
+
+        fpsObject.horizontalOverflow = HorizontalWrapMode.Overflow;
+    }
+
+    private static void CreateDisconnectButton()
+    {
+        ButtonInfo disconnect = GetIndex("Disconnect");
+
+        if (disconnect == null)
+            return;
+
+        Vector3 center = new(0.56f, 0f, 0.6f);
+
+        CreateButtonObject(
+                disconnect,
+                buttonSize,
+                center,
+                true,
+                false,
+                false,
+                buttonColors[0]);
+
+        CreateButtonLabel("Disconnect", center, buttonSize, textColors[0]);
+    }
+
     private static void CreateWatermark()
     {
         const string WatermarkName = "watermark.png";
@@ -894,73 +755,31 @@ public class Main : MonoBehaviour
 
     private static void CreateHomeButton()
     {
-        GameObject homeObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        homeObject.name = "home";
+        // Lit up when pressing it would actually take you somewhere (not on Main page 1).
+        homeButton.enabled = IsSearching ||
+                             pageNumber > 0 ||
+                             !string.Equals(CurrentCategory?.name, "Main", StringComparison.OrdinalIgnoreCase);
 
-        Destroy(homeObject.GetComponent<Rigidbody>());
+        // Same row as Disconnect, same height/thickness/shape as every other button.
+        Vector3 size   = new(buttonSize.x, 0.25f, buttonSize.z);
+        Vector3 center = new(0.56f, -0.657f, 0.6f);
 
-        if (!UnityInput.Current.GetKey(keyboardButton))
-            homeObject.layer = 2;
+        CreateButtonObject(homeButton, size, center, true, false, false);
 
-        homeObject.transform.parent = menu.transform;
-        homeObject.transform.rotation = Quaternion.identity;
-
-        homeObject.transform.localScale =
-            new Vector3(0.045f, 0.25f, 0.064295f);
-
-        homeObject.transform.localPosition =
-            new Vector3(0.56f, -0.657f, 0.53f);
-
-        BoxCollider collider = homeObject.GetComponent<BoxCollider>();
-        collider.isTrigger = true;
-
-        Button button = homeObject.AddComponent<Button>();
-        button.relatedButton = homeButton;
-
-        ExtGradient colors = homeButton.enabled
-            ? homeButton.enabledColor ?? buttonColors[1]
-            : homeButton.disabledColor ?? buttonColors[0];
-
-        ColorChanger colorChanger = homeObject.AddComponent<ColorChanger>();
-        colorChanger.colors = colors;
-        colorChanger.spatialGradient =
-            homeButton.useGradient ?? buttonGradients;
-        colorChanger.verticalGradient = verticalButtonGradients;
-
-        CreateOutline(
-            menu.transform,
-            homeObject.transform.localPosition,
-            homeObject.transform.localScale,
-            buttonCornerRadius,
-            homeButton.useRounded ?? roundedButtons);
-
-        Text text = new GameObject
-        {
-            transform =
-        {
-            parent = canvasObject.transform
-        }
-        }.AddComponent<Text>();
-
-        text.font = currentFont;
-        text.text = "Home";
-        text.fontSize = 1;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.resizeTextForBestFit = true;
-        text.resizeTextMinSize = 0;
-        text.color = textColors[0];
-
-        RectTransform textTransform = text.GetComponent<RectTransform>();
-
-        textTransform.localPosition =
-            new Vector3(0.064f, -0.195f, 0.200f);
-
-        textTransform.sizeDelta =
-            new Vector2(0.18f, 0.02f);
-
-        textTransform.rotation =
-            Quaternion.Euler(180f, 90f, 90f);
+        CreateButtonLabel(
+                homeButton.GetDisplayText(),
+                center,
+                size,
+                homeButton.enabled ? textColors[1] : textColors[0]);
     }
+
+    /// <summary>Back to the first page of Main, closing search if it is open.</summary>
+    public static void GoHome()
+    {
+        // SetCategory resets the page and closes search; it is the single source of truth for both.
+        SetCategory("Main");
+    }
+
 
     private static void CreateMenuButtons()
     {
@@ -1007,85 +826,29 @@ public class Main : MonoBehaviour
         CreateSidePageButton(
                 previousPageButton,
                 "<",
-                0.65f,
-                0.195f);
+                0.65f);
 
         CreateSidePageButton(
                 nextPageButton,
                 ">",
-                -0.65f,
-                -0.195f);
+                -0.65f);
     }
+
 
     private static void CreateSidePageButton(
             ButtonInfo button,
-            string textValue,
-            float buttonPosition,
-            float textPosition)
+            string     textValue,
+            float      buttonPosition)
     {
-        CreateButtonObject(
-                button,
-                new Vector3(
-                        buttonSize.x,
-                        0.2f,
-                        0.9f),
-                new Vector3(
-                        0.56f,
-                        buttonPosition,
-                        0f),
-                true,
-                false,
-                false);
+        Vector3 size   = new(buttonSize.x, 0.2f, 0.9f);
+        Vector3 center = new(0.56f, buttonPosition, 0f);
 
-        Text text = new GameObject
-        {
-            transform =
-                {
-                        parent = canvasObject.transform,
-                },
-        }.AddComponent<Text>();
+        CreateButtonObject(button, size, center, true, false, false);
 
-        text.font =
-                currentFont;
-
-        text.text =
-                textValue;
-
-        text.fontSize =
-                1;
-
-        text.color =
-                textColors[0];
-
-        text.alignment =
-                TextAnchor.MiddleCenter;
-
-        text.resizeTextForBestFit =
-                true;
-
-        text.resizeTextMinSize =
-                0;
-
-        RectTransform component =
-                text.GetComponent<RectTransform>();
-
-        component.localPosition =
-                new Vector3(
-                        0.064f,
-                        textPosition,
-                        0f);
-
-        component.sizeDelta =
-                new Vector2(
-                        0.2f,
-                        0.03f);
-
-        component.rotation =
-                Quaternion.Euler(
-                        180f,
-                        90f,
-                        90f);
+        // Arrows stay modest in size however tall the button is.
+        CreateButtonLabel(textValue, center, size, textColors[0], 0.04f);
     }
+
 
     private static void CreateSearchKeyboard()
     {
@@ -1353,145 +1116,77 @@ public class Main : MonoBehaviour
     }
 
     public static void CreateButton(
-            float offset,
+            float      offset,
             ButtonInfo method)
     {
-        float zPosition =
-                0.28f -
-                offset;
+        float zPosition = 0.28f - offset;
 
         if (method.mode == ButtonMode.Incremental &&
             incrementalButtons)
         {
-            const float CenterWidth = 0.52f;
-            const float IncrementWidth = 0.17f;
+            const float CenterWidth     = 0.52f;
+            const float IncrementWidth  = 0.17f;
             const float IncrementOffset = 0.365f;
-            const float TextScale = 0.3f;
 
-            CreateButtonObject(
-                    method,
-                    new Vector3(
-                            buttonSize.x,
-                            IncrementWidth,
-                            buttonSize.z),
-                    new Vector3(
-                            0.56f,
-                            IncrementOffset,
-                            zPosition),
-                    true,
-                    true,
-                    false);
+            Vector3 sideSize   = new(buttonSize.x, IncrementWidth, buttonSize.z);
+            Vector3 centerSize = new(buttonSize.x, CenterWidth, buttonSize.z);
 
-            CreateButtonObject(
-                    method,
-                    new Vector3(
-                            buttonSize.x,
-                            CenterWidth,
-                            buttonSize.z),
-                    new Vector3(
-                            0.56f,
-                            0f,
-                            zPosition),
-                    false,
-                    false,
-                    false);
+            Vector3 minusCenter  = new(0.56f, IncrementOffset, zPosition);
+            Vector3 middleCenter = new(0.56f, 0f, zPosition);
+            Vector3 plusCenter   = new(0.56f, -IncrementOffset, zPosition);
 
-            CreateButtonObject(
-                    method,
-                    new Vector3(
-                            buttonSize.x,
-                            IncrementWidth,
-                            buttonSize.z),
-                    new Vector3(
-                            0.56f,
-                            -IncrementOffset,
-                            zPosition),
-                    true,
-                    true,
-                    true);
+            CreateButtonObject(method, sideSize, minusCenter, true, true, false);
+            CreateButtonObject(method, centerSize, middleCenter, false, false, false);
+            CreateButtonObject(method, sideSize, plusCenter, true, true, true);
 
-            CreateButtonText(
-                    "-",
-                    IncrementOffset * TextScale,
-                    offset,
-                    0.04f,
-                    textColors[0]);
-
-            CreateButtonText(
-                    method.GetDisplayText(),
-                    0f,
-                    offset,
-                    0.12f,
-                    textColors[0]);
-
-            CreateButtonText(
-                    "+",
-                    -IncrementOffset * TextScale,
-                    offset,
-                    0.04f,
-                    textColors[0]);
+            // Every label is derived from the box of the button it belongs to.
+            CreateButtonLabel("-", minusCenter, sideSize, textColors[0]);
+            CreateButtonLabel(method.GetDisplayText(), middleCenter, centerSize, textColors[0]);
+            CreateButtonLabel("+", plusCenter, sideSize, textColors[0]);
 
             return;
         }
 
-        CreateButtonObject(
-                method,
-                buttonSize,
-                new Vector3(
-                        0.56f,
-                        0f,
-                        zPosition),
-                true,
-                false,
-                false);
+        Vector3 center = new(0.56f, 0f, zPosition);
 
-        CreateButtonText(
+        CreateButtonObject(method, buttonSize, center, true, false, false);
+
+        Text label = CreateButtonLabel(
                 method.GetDisplayText(),
-                0f,
-                offset,
-                0.2f,
+                center,
+                buttonSize,
                 method.enabled
                         ? textColors[1]
                         : textColors[0]);
+
+        MenuInput.AttachLabel(method, label);
     }
+
 
     private static GameObject CreateButtonObject(
             ButtonInfo method,
-            Vector3 size,
-            Vector3 localPosition,
-            bool clickable,
-            bool incremental,
-            bool positive)
+            Vector3    size,
+            Vector3    localPosition,
+            bool       clickable,
+            bool       incremental,
+            bool       positive,
+            ExtGradient colorsOverride = null)
     {
-        GameObject buttonObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        GameObject buttonObject = CreateCube("button", menu.transform);
 
-        if (!UnityInput.Current.GetKey(keyboardButton))
-            buttonObject.layer = 2;
-
-        Destroy(buttonObject.GetComponent<Rigidbody>());
-
-        buttonObject.transform.parent = menu.transform;
-        buttonObject.transform.rotation = Quaternion.identity;
+        buttonObject.transform.localRotation = Quaternion.identity;
         buttonObject.transform.localPosition = localPosition;
-
-        BoxCollider collider = buttonObject.GetComponent<BoxCollider>();
-
-        if (clickable)
-        {
-            collider.isTrigger = true;
-
-            Button button = buttonObject.AddComponent<Button>();
-            button.relatedButton = method;
-            button.incremental = incremental;
-            button.positive = positive;
-        }
-        else
-            Destroy(collider);
 
         bool useRounded = method.useRounded ?? roundedButtons;
 
         if (useRounded)
-            RoundedButtonMesh.Apply(buttonObject, size, buttonCornerRadius, buttonCornerSegments);
+        {
+            RoundedButtonMesh.Apply(
+                    buttonObject,
+                    size,
+                    buttonCornerRadius,
+                    buttonCornerSegments);
+        }
         else
             buttonObject.transform.localScale = size;
 
@@ -1502,84 +1197,117 @@ public class Main : MonoBehaviour
                 buttonCornerRadius,
                 useRounded);
 
-        ExtGradient colors = method.enabled
-                                     ? method.enabledColor ?? buttonColors[1]
-                                     : method.disabledColor ?? buttonColors[0];
+        ExtGradient colors = colorsOverride ??
+                             (method.enabled
+                                      ? method.enabledColor ?? buttonColors[1]
+                                      : method.disabledColor ?? buttonColors[0]);
 
         ColorChanger colorChanger = buttonObject.AddComponent<ColorChanger>();
-        colorChanger.colors = colors;
-        colorChanger.spatialGradient = method.useGradient ?? buttonGradients;
+
+        colorChanger.colors           = colors;
+        colorChanger.spatialGradient  = method.useGradient ?? buttonGradients;
         colorChanger.verticalGradient = verticalButtonGradients;
+
+        // No collider: presses are resolved geometrically by MenuInput from this box.
+        if (clickable)
+            MenuInput.Register(method, localPosition, size, incremental, positive, colorChanger);
 
         return buttonObject;
     }
 
-    private static void CreateButtonText(
-            string value,
-            float localY,
-            float offset,
-            float width,
-            Color color)
+
+    /// <summary>
+    /// A label sitting exactly on the front face of a button, sized from that button's real box.
+    /// (Replaces hand-tuned magic offsets that drifted from the buttons they described.)
+    /// </summary>
+    private static Text CreateButtonLabel(
+            string  value,
+            Vector3 center,
+            Vector3 size,
+            Color   color,
+            float   maxWorldHeight = 0f) =>
+            CreateLabel(
+                    value,
+                    center.x + size.x * 0.5f,
+                    center.y,
+                    center.z,
+                    size.y,
+                    size.z,
+                    color,
+                    FontStyle.Italic,
+                    0.88f,
+                    0.95f,
+                    maxWorldHeight);
+
+    /// <summary>
+    /// Creates a label centred on (<paramref name="y"/>, <paramref name="z"/>) of a surface at menu-local
+    /// <paramref name="frontX"/>, fitted inside a <paramref name="localWidth"/> x <paramref name="localHeight"/>
+    /// box (menu-local units). Position and size are derived through the menu's real transform, so they
+    /// stay correct if the menu scale, button size or spacing settings change.
+    /// </summary>
+    private static Text CreateLabel(
+            string    value,
+            float     frontX,
+            float     y,
+            float     z,
+            float     localWidth,
+            float     localHeight,
+            Color     color,
+            FontStyle style,
+            float     widthFraction,
+            float     heightFraction,
+            float     maxWorldHeight = 0f)
     {
-        Text text = new GameObject
-        {
-            transform =
-                {
-                        parent = canvasObject.transform,
-                },
-        }.AddComponent<Text>();
+        GameObject labelObject = new("label");
 
-        text.font = currentFont;
-        text.text = value;
-        text.supportRichText = true;
-        text.fontSize = 1;
-        text.color = color;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.fontStyle = FontStyle.Italic;
+        labelObject.transform.SetParent(canvasObject.transform, false);
+
+        Text text = labelObject.AddComponent<Text>();
+
+        text.font                 = currentFont;
+        text.text                 = value;
+        text.supportRichText      = true;
+        text.fontSize             = 1;
+        text.color                = color;
+        text.alignment            = TextAnchor.MiddleCenter;
+        text.fontStyle            = style;
         text.resizeTextForBestFit = true;
-        text.resizeTextMinSize = 0;
+        text.resizeTextMinSize    = 0;
 
-        RectTransform component =
-                text.GetComponent<RectTransform>();
+        // The menu is at the origin, unrotated, with MenuScale when built, and the canvas is
+        // compensated to world scale 1, so canvas units are metres here.
+        float width  = localWidth  * MenuScale.y * widthFraction;
+        float height = localHeight * MenuScale.z * heightFraction;
 
-        component.localPosition =
-                new Vector3(
-                        0.064f,
-                        localY,
-                        0.111f -
-                        offset / 2.6f);
+        if (maxWorldHeight > 0f)
+            height = Mathf.Min(height, maxWorldHeight);
 
-        component.sizeDelta =
-                new Vector2(
-                        width,
-                        0.03f);
+        Vector3 worldPoint =
+                menu.transform.TransformPoint(new Vector3(frontX, y, z)) +
+                menu.transform.right * LabelLift;
 
-        component.rotation =
-                Quaternion.Euler(
-                        180f,
-                        90f,
-                        90f);
+        RectTransform rect = text.rectTransform;
+
+        rect.localPosition = canvasObject.transform.InverseTransformPoint(worldPoint);
+        rect.sizeDelta     = new Vector2(width, height);
+        rect.rotation      = LabelRotation;
+
+        return text;
     }
+
 
     private static void CreateOutline(
             Transform parent,
-            Vector3 localPosition,
-            Vector3 size,
-            float cornerRadius,
-            bool rounded)
+            Vector3   localPosition,
+            Vector3   size,
+            float     cornerRadius,
+            bool      rounded)
     {
         if (!outlines)
             return;
 
-        GameObject outline = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        GameObject outline = CreateCube("UI Outline", parent);
 
-        outline.name = "UI Outline";
-        outline.layer = 2;
-
-        Destroy(outline.GetComponent<Rigidbody>());
-        Destroy(outline.GetComponent<BoxCollider>());
-
-        outline.transform.SetParent(parent, false);
         outline.transform.localPosition = localPosition;
         outline.transform.localRotation = Quaternion.identity;
 
@@ -1600,8 +1328,10 @@ public class Main : MonoBehaviour
             outline.transform.localScale = outlineSize;
 
         ColorChanger colorChanger = outline.AddComponent<ColorChanger>();
+
         colorChanger.colors = outlineColor;
     }
+
 
     public static void RecreateMenu()
     {
@@ -1684,6 +1414,11 @@ public class Main : MonoBehaviour
 
         if (!isKeyboardCondition)
         {
+            DestroyDesktopBackdrop();
+
+            if (!PlayerGuard.HasTagger)
+                return;
+
             if (menu.transform.parent != null)
             {
                 menu.transform.SetParent(
@@ -1730,26 +1465,35 @@ public class Main : MonoBehaviour
             return;
         }
 
-        try
+        // Look the camera up once and keep it; GameObject.Find every frame is a full scene search.
+        if (TPC == null)
         {
-            TPC =
-                    GameObject.Find(
-                                       "Player Objects/Third Person Camera/Shoulder Camera")
-                             ?.GetComponent<Camera>();
+            try
+            {
+                TPC =
+                        GameObject.Find(
+                                           "Player Objects/Third Person Camera/Shoulder Camera")
+                                 ?.GetComponent<Camera>();
+            }
+            catch
+            {
+            }
         }
-        catch
-        {
-
-        }
-
-        GameObject.Find("Shoulder Camera")
-                 ?.transform
-                  .Find("CM vcam1")
-                 ?.gameObject
-                  .SetActive(false);
 
         if (TPC == null)
             return;
+
+        if (shoulderVirtualCamera == null)
+        {
+            Transform virtualCamera = TPC.transform.Find("CM vcam1");
+
+            if (virtualCamera != null)
+                shoulderVirtualCamera = virtualCamera.gameObject;
+        }
+
+        if (shoulderVirtualCamera != null &&
+            shoulderVirtualCamera.activeSelf)
+            shoulderVirtualCamera.SetActive(false);
 
         TPC.transform.position =
                 new Vector3(
@@ -1760,35 +1504,7 @@ public class Main : MonoBehaviour
         TPC.transform.rotation =
                 Quaternion.identity;
 
-        GameObject bg =
-                GameObject.CreatePrimitive(
-                        PrimitiveType.Cube);
-
-        bg.transform.localScale =
-                new Vector3(
-                        10f,
-                        10f,
-                        0.01f);
-
-        bg.transform.position =
-                TPC.transform.position +
-                TPC.transform.forward;
-
-        Color realColor =
-                backgroundColor.GetCurrentColor();
-
-        bg.GetComponent<Renderer>()
-          .material
-          .color =
-                new Color32(
-                        (byte)(realColor.r * 50),
-                        (byte)(realColor.g * 50),
-                        (byte)(realColor.b * 50),
-                        255);
-
-        Destroy(
-                bg,
-                0.05f);
+        UpdateDesktopBackdrop();
 
         menu.transform.SetParent(
                 TPC.transform,
@@ -1805,32 +1521,223 @@ public class Main : MonoBehaviour
                         -90f,
                         90f,
                         0f);
+    }
 
-        if (!Mouse.current.leftButton.isPressed)
+    /// <summary>One persistent dark panel behind the menu in desktop mode (was a new cube every frame).</summary>
+    private static void UpdateDesktopBackdrop()
+    {
+        if (desktopBackdrop == null)
+        {
+            desktopBackdrop = CreateCube("desktop_backdrop", null);
+
+            desktopBackdrop.transform.localScale = new Vector3(10f, 10f, 0.01f);
+            desktopBackdropRenderer              = desktopBackdrop.GetComponent<Renderer>();
+            desktopBackdropColor                 = new Color32(0, 0, 0, 0);
+        }
+
+        desktopBackdrop.transform.position = TPC.transform.position + TPC.transform.forward;
+
+        Color realColor = backgroundColor.GetCurrentColor();
+
+        Color32 color = new(
+                (byte)(realColor.r * 50),
+                (byte)(realColor.g * 50),
+                (byte)(realColor.b * 50),
+                255);
+
+        if (color.r != desktopBackdropColor.r ||
+            color.g != desktopBackdropColor.g ||
+            color.b != desktopBackdropColor.b ||
+            color.a != desktopBackdropColor.a)
+        {
+            desktopBackdropRenderer.material.color = color;
+            desktopBackdropColor                   = color;
+        }
+    }
+
+    private static void DestroyDesktopBackdrop()
+    {
+        if (desktopBackdrop == null)
             return;
 
-        Ray ray =
-                TPC.ScreenPointToRay(
-                        Mouse.current.position.ReadValue());
+        Destroy(desktopBackdrop);
 
-        if (!Physics.Raycast(
-                    ray,
-                    out RaycastHit hit,
-                    100f))
+        desktopBackdrop         = null;
+        desktopBackdropRenderer = null;
+    }
+
+    /// <summary>
+    /// Works out which button the pointer is on (fingertip in VR, mouse in desktop mode), highlights
+    /// it, and presses it. Replaces the per-button collider/trigger scheme.
+    /// </summary>
+    private static void HandleMenuPointer(bool keyboardMode)
+    {
+        if (menu == null || menuClosing)
+        {
+            MenuInput.SetHover(null);
+
+            return;
+        }
+
+        // Don't allow presses while the open animation is still growing the menu.
+        bool ready = menu.transform.localScale.x >= MenuScale.x * 0.9f;
+
+        MenuInput.Target hit             = null;
+        bool             pressed         = false;
+        bool             leftHandPointer = !rightHanded;
+
+        if (keyboardMode)
+        {
+            Mouse mouse = Mouse.current;
+
+            if (ready && TPC != null && mouse != null)
+            {
+                hit = MenuInput.Raycast(
+                        menu.transform,
+                        TPC.ScreenPointToRay(mouse.position.ReadValue()));
+
+                pressed = hit != null && mouse.leftButton.wasPressedThisFrame;
+            }
+        }
+        else if (ready)
+        {
+            for (int side = 0; side < 2 && hit == null; side++)
+            {
+                bool       isLeft    = side == 0;
+                GameObject reference = isLeft ? leftReference : rightReference;
+
+                if (reference == null || !reference.activeSelf)
+                    continue;
+
+                hit = MenuInput.HitPoint(menu.transform, reference.transform.position);
+
+                if (hit != null)
+                    leftHandPointer = isLeft;
+            }
+
+            // A press needs a fresh entry: after pressing (the menu is rebuilt under the finger) the
+            // pointer must leave every button before the next press counts.
+            if (hit == null)
+                pointerLatched = false;
+            else if (!pointerLatched)
+                pressed = true;
+
+            if (!warnedNoPointer &&
+                leftReference  == null &&
+                rightReference == null)
+            {
+                warnedNoPointer = true;
+
+                Debug.LogWarning($"{PluginInfo.Name} // Menu has no hand reference to point with (GorillaTagger not ready?).");
+            }
+        }
+
+        MenuInput.SetHover(hit);
+
+        if (!pressed || Time.unscaledTime < nextPressTime)
             return;
 
-        Button collide =
-                hit.transform
-                   .gameObject
-                   .GetComponent<Button>();
+        nextPressTime = Time.unscaledTime + 0.15f;
 
-        SphereCollider simulatedCollider =
-                rightButtonCollider != null
-                        ? rightButtonCollider
-                        : leftButtonCollider;
+        if (!keyboardMode)
+            pointerLatched = true;
 
-        if (simulatedCollider != null)
-            collide?.OnTriggerEnter(simulatedCollider);
+        PressMenuTarget(hit, leftHandPointer);
+    }
+
+    private static void PressMenuTarget(MenuInput.Target target, bool leftHand)
+    {
+        // Feedback on the hand that actually pressed (the old code passed "right hand" into
+        // parameters named forLeftController / isLeftHand, so it fired on the wrong hand).
+        if (GorillaTagger.Instance != null)
+        {
+            GorillaTagger.Instance.StartVibration(
+                    leftHand,
+                    GorillaTagger.Instance.tagHapticStrength / 2f,
+                    GorillaTagger.Instance.tagHapticDuration / 2f);
+        }
+
+        if (PlayerGuard.HasLocalRig)
+        {
+            VRRig.LocalRig.PlayHandTapLocal(
+                    114,
+                    leftHand,
+                    0.4f);
+        }
+
+        Toggle(
+                target.info,
+                target.incremental
+                        ? target.positive
+                        : (bool?)null);
+    }
+
+    /// <summary>Re-colours/re-labels the visible buttons without rebuilding the whole menu.</summary>
+    private static void RefreshMenuInPlace()
+    {
+        IReadOnlyList<MenuInput.Target> targets = MenuInput.All;
+
+        for (int i = 0; i < targets.Count; i++)
+        {
+            MenuInput.Target target = targets[i];
+
+            if (target.incremental || target.label == null)
+                continue;
+
+            ButtonInfo info = target.info;
+
+            target.label.text  = info.GetDisplayText();
+            target.label.color = info.enabled ? textColors[1] : textColors[0];
+
+            if (target.color == null)
+                continue;
+
+            target.color.colors = info.enabled
+                                          ? info.enabledColor ?? buttonColors[1]
+                                          : info.disabledColor ?? buttonColors[0];
+
+            target.color.Refresh();
+        }
+    }
+
+    private static readonly string[] LayoutCategories =
+    {
+            "Settings",
+            "Menu Settings",
+            "Movement Settings",
+            "Advantage Settings",
+            "Enabled Mods",
+    };
+
+    /// <summary>True for buttons whose toggling can change the menu layout/theme or the visible list.</summary>
+    private static bool AffectsLayout(ButtonInfo info)
+    {
+        for (int i = 0; i < LayoutCategories.Length; i++)
+        {
+            ButtonCategory category = GetCategory(LayoutCategories[i]);
+
+            if (category != null && Array.IndexOf(category.buttons, info) >= 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// A plain on/off toggle that didn't navigate anywhere can just be repainted. Anything that changes
+    /// the layout (settings, the enabled-mods list, navigation) still rebuilds the menu.
+    /// </summary>
+    private static bool CanRefreshInPlace(ButtonInfo info, ButtonCategory categoryBefore, int pageBefore, bool searchingBefore)
+    {
+        if (menu == null || menuClosing)
+            return false;
+
+        if (currentCategory != categoryBefore ||
+            pageNumber      != pageBefore     ||
+            IsSearching     != searchingBefore)
+            return false;
+
+        return !AffectsLayout(info);
     }
 
     private static void UpdateMenuAnimation()
@@ -1905,13 +1812,17 @@ public class Main : MonoBehaviour
             if (rigidbody == null)
                 rigidbody = menu.AddComponent<Rigidbody>();
 
-            rigidbody.linearVelocity =
-                    (rightHanded
-                             ? GTPlayer.Instance.RightHand.velocityTracker
-                             : GTPlayer.Instance.LeftHand.velocityTracker)
-                   .GetAverageVelocity(
+            if (PlayerGuard.HasPlayer)
+            {
+                var velocityTracker = rightHanded
+                        ? GTPlayer.Instance.RightHand.velocityTracker
+                        : GTPlayer.Instance.LeftHand.velocityTracker;
+
+                if (velocityTracker != null)
+                    rigidbody.linearVelocity = velocityTracker.GetAverageVelocity(
                             true,
                             0);
+            }
         }
 
         if (!animateMenu)
@@ -1950,15 +1861,24 @@ public class Main : MonoBehaviour
 
         DestroyReferences();
 
-        GameObject shoulderCamera =
-                GameObject.Find(
-                        "Shoulder Camera");
+        MenuInput.Clear();
+        DestroyDesktopBackdrop();
 
-        shoulderCamera
-              ?.transform
-               .Find("CM vcam1")
-              ?.gameObject
-               .SetActive(true);
+        // Next open must start with the pointer "released".
+        pointerLatched = true;
+
+        if (shoulderVirtualCamera != null)
+            shoulderVirtualCamera.SetActive(true);
+        else
+        {
+            GameObject shoulderCamera = GameObject.Find("Shoulder Camera");
+
+            shoulderCamera
+                  ?.transform
+                   .Find("CM vcam1")
+                  ?.gameObject
+                   .SetActive(true);
+        }
 
         if (dropped && !animateMenu)
             Destroy(oldMenu, 2f);
@@ -1968,84 +1888,72 @@ public class Main : MonoBehaviour
 
     private static void CreateReferences()
     {
+        GorillaTagger tagger = GorillaTagger.Instance;
+
+        Transform leftHand  = tagger != null ? tagger.leftHandTransform : null;
+        Transform rightHand = tagger != null ? tagger.rightHandTransform : null;
+
         if (leftReference == null)
-        {
-            leftReference = CreateReference(
-                    GorillaTagger.Instance.leftHandTransform,
-                    out leftButtonCollider);
-        }
+            leftReference = CreateReference(leftHand, out leftButtonCollider);
+        else if (leftHand != null && leftReference.transform.parent != leftHand)
+            AttachReference(leftReference, leftHand);
 
         if (rightReference == null)
-        {
-            rightReference = CreateReference(
-                    GorillaTagger.Instance.rightHandTransform,
-                    out rightButtonCollider);
-        }
+            rightReference = CreateReference(rightHand, out rightButtonCollider);
+        else if (rightHand != null && rightReference.transform.parent != rightHand)
+            AttachReference(rightReference, rightHand);
 
         bool searchKeyboardOpen =
                 IsSearching &&
                 !searchUsingDesktopKeyboard &&
                 searchKeyboard != null;
 
+        // A reference that never got a hand to follow is parked at the world origin: keep it off.
         bool leftActive =
-                searchKeyboardOpen ||
-                rightHanded;
+                (searchKeyboardOpen || rightHanded) &&
+                leftReference.transform.parent != null;
 
         bool rightActive =
-                searchKeyboardOpen ||
-                !rightHanded;
+                (searchKeyboardOpen || !rightHanded) &&
+                rightReference.transform.parent != null;
 
-        leftReference.SetActive(
-                leftActive);
-
-        rightReference.SetActive(
-                rightActive);
+        leftReference.SetActive(leftActive);
+        rightReference.SetActive(rightActive);
     }
 
+    private static void AttachReference(GameObject reference, Transform hand)
+    {
+        reference.transform.SetParent(hand, false);
+
+        reference.transform.localPosition = new Vector3(0f, -0.1f, 0f);
+        reference.transform.localRotation = Quaternion.identity;
+        reference.transform.localScale    = new Vector3(0.01f, 0.01f, 0.01f);
+    }
+
+
     private static GameObject CreateReference(
-            Transform hand,
+            Transform        hand,
             out SphereCollider collider)
     {
-        GameObject handReference =
-                GameObject.CreatePrimitive(
-                        PrimitiveType.Sphere);
+        GameObject handReference = GameObject.CreatePrimitive(PrimitiveType.Sphere);
 
-        handReference.name =
-                $"{PluginInfo.Name}_ButtonReference";
+        handReference.name = $"{PluginInfo.Name}_ButtonReference";
 
-        handReference.transform.SetParent(
-                hand,
-                false);
+        if (hand != null)
+            AttachReference(handReference, hand);
+        else
+            handReference.transform.localScale = new Vector3(0.01f, 0.01f, 0.01f);
 
-        handReference.transform.localPosition =
-                new Vector3(
-                        0f,
-                        -0.1f,
-                        0f);
+        collider = handReference.GetComponent<SphereCollider>();
 
-        handReference.transform.localRotation =
-                Quaternion.identity;
+        ColorChanger colorChanger = handReference.AddComponent<ColorChanger>();
 
-        handReference.transform.localScale =
-                new Vector3(
-                        0.01f,
-                        0.01f,
-                        0.01f);
-
-        collider =
-                handReference.GetComponent<SphereCollider>();
-
-        ColorChanger colorChanger =
-                handReference.AddComponent<ColorChanger>();
-
-        colorChanger.colors =
-                backgroundColor;
-
-        colorChanger.spatialGradient =
-                false;
+        colorChanger.colors          = backgroundColor;
+        colorChanger.spatialGradient = false;
 
         return handReference;
     }
+
 
     private static void DestroyReferences()
     {
@@ -2103,6 +2011,10 @@ public class Main : MonoBehaviour
 
     public static void Toggle(ButtonInfo target, bool? incrementDirection = null)
     {
+        ButtonCategory categoryBefore  = currentCategory;
+        int            pageBefore      = pageNumber;
+        bool           searchingBefore = IsSearching;
+
         switch (target.mode)
         {
             case ButtonMode.Toggle:
@@ -2186,9 +2098,14 @@ public class Main : MonoBehaviour
                 }
         }
 
-        Preferences.Save();
+        // Saving serialises every setting and hits the disk, so it is batched (see Preferences.RequestSave).
+        Preferences.RequestSave();
 
-        RecreateMenu();
+        if (target.mode == ButtonMode.Toggle &&
+            CanRefreshInPlace(target, categoryBefore, pageBefore, searchingBefore))
+            RefreshMenuInPlace();
+        else
+            RecreateMenu();
     }
 
     private static void ToggleSearch()
@@ -2597,6 +2514,9 @@ public class Main : MonoBehaviour
 
     public static (Vector3 position, Quaternion rotation, Vector3 up, Vector3 forward, Vector3 right) TrueLeftHand()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger)
+            return (Vector3.zero, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right);
+
         Quaternion rot = GorillaTagger.Instance.leftHandTransform.rotation * GTPlayer.Instance.LeftHand.handRotOffset;
 
         return (GorillaTagger.Instance.leftHandTransform.position + GorillaTagger.Instance.leftHandTransform.rotation * GTPlayer.Instance.LeftHand.handOffset, rot, rot * Vector3.up, rot * Vector3.forward, rot * Vector3.right);
@@ -2604,6 +2524,9 @@ public class Main : MonoBehaviour
 
     public static (Vector3 position, Quaternion rotation, Vector3 up, Vector3 forward, Vector3 right) TrueRightHand()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger)
+            return (Vector3.zero, Quaternion.identity, Vector3.up, Vector3.forward, Vector3.right);
+
         Quaternion rot = GorillaTagger.Instance.rightHandTransform.rotation * GTPlayer.Instance.RightHand.handRotOffset;
 
         return (GorillaTagger.Instance.rightHandTransform.position + GorillaTagger.Instance.rightHandTransform.rotation * GTPlayer.Instance.RightHand.handOffset, rot, rot * Vector3.up, rot * Vector3.forward, rot * Vector3.right);
@@ -2661,9 +2584,15 @@ public class Main : MonoBehaviour
     {
         GunSettings currentSettings = settings ?? gunSettings;
 
+        if (!PlayerGuard.HasPlayer)
+            return default;
+
         Transform gunTransform = currentSettings.hand == XRNode.LeftHand
             ? GTPlayer.Instance.LeftHand.controllerTransform
             : GTPlayer.Instance.RightHand.controllerTransform;
+
+        if (gunTransform == null)
+            return default;
 
         Vector3 startPosition = gunTransform.position;
         Vector3 direction = -gunTransform.up;
@@ -2671,7 +2600,7 @@ public class Main : MonoBehaviour
         RaycastHit ray;
         bool didHit;
 
-        if (susPC)
+        if (susPC && TPC != null && Mouse.current != null)
         {
             Ray mouseRay = TPC.ScreenPointToRay(Mouse.current.position.ReadValue());
 
@@ -2802,6 +2731,7 @@ public class Main : MonoBehaviour
 
         hit = default;
         float closestDistance = float.MaxValue;
+        int locomotionLayers = PlayerGuard.HasPlayer ? (int)GTPlayer.Instance.locomotionEnabledLayers : 0;
 
         foreach (RaycastHit candidate in hits)
         {
@@ -2813,7 +2743,7 @@ public class Main : MonoBehaviour
             int layerMask = 1 << collider.gameObject.layer;
 
             bool isInteractable =
-                (layerMask & GTPlayer.Instance.locomotionEnabledLayers) != 0;
+                (layerMask & locomotionLayers) != 0;
 
             VRRig rig = collider.GetComponentInParent<VRRig>();
 
@@ -3050,9 +2980,15 @@ public class Main : MonoBehaviour
     }
     public static bool GetGunInput(bool isShooting)
     {
+        // Guns need the player (hand transforms/layers), and Mouse.current is null on VR-only setups.
+        if (!PlayerGuard.HasPlayer)
+            return false;
+
+        Mouse mouse = Mouse.current;
+
         return isShooting
-            ? rightTrigger > 0.5f || Mouse.current.leftButton.isPressed
-            : rightGrab || Mouse.current.rightButton.isPressed;
+            ? rightTrigger > 0.5f || (mouse != null && mouse.leftButton.isPressed)
+            : rightGrab || (mouse != null && mouse.rightButton.isPressed);
     }
 
     public static string ModInfoNotif(string name)
@@ -3106,6 +3042,9 @@ public class Main : MonoBehaviour
 
     public static void SetScore(int score)
     {
+        if (GorillaTagger.Instance == null || GorillaTagger.Instance.offlineVRRig == null)
+            return;
+
         GorillaTagger.Instance.offlineVRRig.SetQuestScore(score);
     }
 
@@ -3131,7 +3070,13 @@ public class Main : MonoBehaviour
     public static GameObject GetObject(string find)
     {
         if (objectPool.TryGetValue(find, out GameObject go))
-            return go;
+        {
+            // A cached object may have been destroyed (scene change); don't hand out a dead reference.
+            if (go != null)
+                return go;
+
+            objectPool.Remove(find);
+        }
 
         GameObject tgo = GameObject.Find(find);
         if (!tgo && find.Contains("/"))
@@ -3157,12 +3102,17 @@ public class Main : MonoBehaviour
     }
 
     public static Vector3 World2Player(Vector3 world) =>
-    world - GorillaTagger.Instance.bodyCollider.transform.position + GorillaTagger.Instance.transform.position;
+    PlayerGuard.HasTagger
+        ? world - GorillaTagger.Instance.bodyCollider.transform.position + GorillaTagger.Instance.transform.position
+        : world;
 
     public static Vector3 lastPosition = Vector3.zero;
 
     public static void TeleportPlayer(Vector3 pos, bool keepVelocity = false)
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger || !PlayerGuard.HasLocalRig)
+            return;
+
         GTPlayer.Instance.TeleportTo(World2Player(pos), GTPlayer.Instance.transform.rotation, keepVelocity);
         VRRig.LocalRig.transform.position = pos;
 
@@ -3179,7 +3129,9 @@ public class Main : MonoBehaviour
         PlayerPrefs.SetFloat("greenValue", Mathf.Clamp(color.g, 0f, 1f));
         PlayerPrefs.SetFloat("blueValue", Mathf.Clamp(color.b, 0f, 1f));
 
-        GorillaTagger.Instance.UpdateColor(color.r, color.g, color.b);
+        if (GorillaTagger.Instance != null)
+            GorillaTagger.Instance.UpdateColor(color.r, color.g, color.b);
+
         PlayerPrefs.Save();
 
         try

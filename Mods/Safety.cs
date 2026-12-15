@@ -181,6 +181,7 @@ namespace externallol.Mods
 
         public static void VIMAntiReport(bool block)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -236,6 +237,7 @@ namespace externallol.Mods
 
         public static void BreakModCheckerV2()
         {
+            if (!PlayerGuard.HasTagger) return;
             string prop = "H\nW\nY\nZ\nE\nO\nN\nT\nO\nP\n\nH\nW\nY\nZ\nE\nO\nN\nT\nO\nP\n\nH\nW\nY\nZ\nE\nO\nN\nT\nO\nP\n\nH\nW\nY\nZ\nE\nO\nN\nT\nO\nP\n\nH\nW\nY\nZ\nE\nO\nN\nT\nO\nP\n\n";
             if (!GorillaTagger.Instance.myVRRig.GetView.Controller.CustomProperties.ContainsKey(prop))
             {

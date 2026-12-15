@@ -53,6 +53,7 @@ namespace externallol.Extensions
         {
             if (rig == null) return false;
             VRRig targetRig = otherRig ?? VRRig.LocalRig;
+            if (targetRig == null || targetRig.leftHand == null || targetRig.rightHand == null) return false;
             return rig.Distance(targetRig.leftHand.rigTarget.position) <= distance || rig.Distance(targetRig.rightHand.rigTarget.position) <= distance;
         }
 
@@ -60,12 +61,13 @@ namespace externallol.Extensions
         {
             if (rig == null) return false;
             VRRig targetRig = otherRig ?? VRRig.LocalRig;
+            if (targetRig == null) return false;
             return rig.Distance(targetRig.transform.position) <= distance;
         }
 
         public static bool IsTouchingMe(this VRRig rig, float distance = 0.35f)
         {
-            if (rig == null) return false;
+            if (rig == null || !PlayerGuard.HasRigParts) return false;
             return rig.Distance(VRRig.LocalRig.leftHand.rigTarget.position) <= distance || rig.Distance(VRRig.LocalRig.rightHand.rigTarget.position) <= distance;
         }
 
@@ -153,10 +155,10 @@ namespace externallol.Extensions
             Vector3.Distance(rig.transform.position, position);
 
         public static float Distance(this VRRig rig, VRRig otherRig) =>
-            rig.Distance(otherRig.transform.position);
+            otherRig == null ? float.PositiveInfinity : rig.Distance(otherRig.transform.position);
 
         public static float Distance(this VRRig rig) =>
-            rig.Distance(GorillaTagger.Instance.bodyCollider.transform.position);
+            PlayerGuard.HasTagger ? rig.Distance(GorillaTagger.Instance.bodyCollider.transform.position) : float.PositiveInfinity;
 
         public static VRRig GetClosest(this VRRig rig) =>
             ActiveRigs.Where(targetRig => targetRig != null && targetRig != rig)

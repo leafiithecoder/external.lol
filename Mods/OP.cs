@@ -21,6 +21,7 @@ using System.Linq;
 using UnityEngine;
 using static externallol.Menu.Main;
 using Random = UnityEngine.Random;
+using static externallol.Utilities.RigUtilities;
 
 namespace externallol.Mods
 {
@@ -30,6 +31,7 @@ namespace externallol.Mods
 
         public static void GiveFlyOnGrab()
         {
+            if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger || !PlayerGuard.HasLocalRig) return;
             foreach (VRRig rig in VRRigExtensions.ActiveRigs)
             {
                 if (!rig.isLocal)
@@ -353,6 +355,7 @@ namespace externallol.Mods
 
         public static void LeakLive()
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (Tools.Utilities.Map(VRRig.LocalRig) != "city")
             {
                 NotificationManager.SendNotification(
@@ -784,6 +787,7 @@ namespace externallol.Mods
 
         public static void VIMActionGun(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -807,6 +811,7 @@ namespace externallol.Mods
 
         public static void VIMActionAll(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -819,6 +824,7 @@ namespace externallol.Mods
 
         public static void VIMActionOnTouch(int type, bool undo = false)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -834,6 +840,7 @@ namespace externallol.Mods
 
         public static void VIMActionRandom(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -854,6 +861,7 @@ namespace externallol.Mods
 
         public static void VIMActionTagged(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -868,6 +876,7 @@ namespace externallol.Mods
         }
         public static void VIMActionUntagged(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -884,6 +893,7 @@ namespace externallol.Mods
 
         public static void VIMActionClosest(int type)
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!VRRig.LocalRig.IsVIMSubscriber())
             {
                 NotificationManager.SendNotification($"{warning} You are not a VIM subscriber, so this mod will not function.");
@@ -899,10 +909,14 @@ namespace externallol.Mods
         public static IEnumerator RopeEnableRig()
         {
             yield return new WaitForSeconds(0.3f);
-            VRRig.LocalRig.enabled = true;
+
+            if (PlayerGuard.HasLocalRig)
+                VRRig.LocalRig.enabled = true;
         }
         public static void BetaSetRopeVelocity(int RopeId, Vector3 Velocity)
         {
+            if (!PlayerGuard.HasTagger || !PlayerGuard.HasLocalRig) return;
+            if (RopeSwingManager.instance == null) return;
             Velocity = Velocity.ClampMagnitudeSafe(15f);
 
             if (RopeSwingManager.instance.ropes.TryGetValue(RopeId, out GorillaRopeSwing Rope))
@@ -1123,6 +1137,84 @@ namespace externallol.Mods
             });
             Main.RPCProtection();
         }
+
+        private static float destroyDelay;
+        public static void DestroyGun()
+        {
+            if (GetGunInput(false))
+            {
+                var GunData = RenderGun();
+                RaycastHit Ray = GunData.Ray;
+
+                if (GetGunInput(true) && Time.time > destroyDelay)
+                {
+                    VRRig gunTarget = Ray.collider.GetComponentInParent<VRRig>();
+                    if (gunTarget && !gunTarget.IsLocal())
+                    {
+                        DestroyPlayer(NetPlayerToPlayer(GetPlayerFromVRRig(gunTarget)));
+                        destroyDelay = Time.time + 0.5f;
+                    }
+                }
+            }
+        }
+
+        public static void DestroyAll()
+        {
+            foreach (Photon.Realtime.Player player in PhotonNetwork.PlayerListOthers)
+                DestroyPlayer(player);
+        }
+
+        public static void DestroyAura()
+        {
+            if (!PlayerGuard.HasLocalRig) return;
+            if (!NetworkSystem.Instance.InRoom) return;
+            List<VRRig> nearbyPlayers = new List<VRRig>();
+
+            foreach (VRRig vrrig in VRRigExtensions.ActiveRigs)
+            {
+                if (Vector3.Distance(vrrig.transform.position, VRRig.LocalRig.transform.position) < 4 && !vrrig.IsLocal())
+                    nearbyPlayers.Add(vrrig);
+                else if (nearbyPlayers.Contains(vrrig))
+                    nearbyPlayers.Remove(vrrig);
+            }
+
+            if (nearbyPlayers.Count > 0)
+            {
+                foreach (VRRig nearbyPlayer in nearbyPlayers)
+                {
+                    DestroyPlayer(NetPlayerToPlayer(GetPlayerFromVRRig(nearbyPlayer)));
+                }
+            }
+        }
+
+        public static void DestroyOnTouch()
+        {
+            if (!NetworkSystem.Instance.InRoom) return;
+
+            List<VRRig> touchedPlayers = new List<VRRig>();
+
+            foreach (VRRig rig in VRRigExtensions.ActiveRigs)
+            {
+                if (!rig.IsLocal())
+                {
+                    if (rig.IsBeingTouched())
+                    {
+                        touchedPlayers.Add(rig);
+                    }
+                }
+            }
+
+            if (touchedPlayers.Count > 0)
+            {
+                foreach (VRRig rig in touchedPlayers)
+                {
+                    DestroyPlayer(NetPlayerToPlayer(rig.GetPlayer()));
+                }
+            }
+        }
+
+        public static void DestroyPlayer(NetPlayer player) =>
+            PhotonNetwork.OpRemoveCompleteCacheOfPlayer(player.ActorNumber);
         #endregion
 
     }

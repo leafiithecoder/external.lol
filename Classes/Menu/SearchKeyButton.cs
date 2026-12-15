@@ -24,15 +24,17 @@ namespace externallol.Classes
                     Time.time +
                     0.12f;
 
-            GorillaTagger.Instance.StartVibration(
-                    pressingRightHand,
-                    GorillaTagger.Instance.tagHapticStrength / 2f,
-                    GorillaTagger.Instance.tagHapticDuration / 2f);
+            if (GorillaTagger.Instance != null)
+                GorillaTagger.Instance.StartVibration(
+                        pressingRightHand,
+                        GorillaTagger.Instance.tagHapticStrength / 2f,
+                        GorillaTagger.Instance.tagHapticDuration / 2f);
 
-            VRRig.LocalRig.PlayHandTapLocal(
-                    8,
-                    pressingRightHand,
-                    0.4f);
+            if (PlayerGuard.HasLocalRig)
+                VRRig.LocalRig.PlayHandTapLocal(
+                        8,
+                        pressingRightHand,
+                        0.4f);
 
             HandleSearchKey(value);
         }

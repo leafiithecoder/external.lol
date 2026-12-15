@@ -460,7 +460,7 @@ public class Settings
 
     [SavedSetting] public static bool incrementalButtons      = true;
     [SavedSetting] public static bool buttonGradients         = false;
-    [SavedSetting] public static bool roundedButtons          = false;
+    [SavedSetting] public static bool roundedButtons          = true;
     [SavedSetting] public static bool verticalButtonGradients = false;
 
     [SavedSetting] public static bool pageButtonsAtTop;

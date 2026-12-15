@@ -9,22 +9,26 @@ namespace externallol.Classes
     public abstract class RigManager
     {
         public static VRRig GetVRRigFromPlayer(Player p) =>
-                GorillaGameManager.instance.FindPlayerVRRig(p);
+                GorillaGameManager.instance == null ? null : GorillaGameManager.instance.FindPlayerVRRig(p);
 
         public static VRRig GetRandomVRRig(bool includeSelf)
         {
-            while (true)
-            {
-                VRRig random = VRRigCache.m_activeRigs[Random.Range(0, VRRigCache.m_activeRigs.Count - 1)];
+            // Previously looped forever when the local rig was the only candidate.
+            if (VRRigCache.m_activeRigs == null)
+                return null;
 
-                if (includeSelf || random != VRRig.LocalRig)
-                    return random;
+            var candidates = VRRigCache.m_activeRigs
+                    .Where(rig => rig != null && (includeSelf || rig != VRRig.LocalRig))
+                    .ToList();
 
-            }
+            return candidates.Count == 0 ? null : candidates[Random.Range(0, candidates.Count)];
         }
 
         public static VRRig GetClosestVRRig()
         {
+            if (!PlayerGuard.HasTagger)
+                return null;
+
             float num    = float.MaxValue;
             VRRig outRig = null;
             foreach (VRRig vrrig in VRRigCache.m_activeRigs.Where(vrrig => Vector3.Distance(GorillaTagger.Instance.bodyCollider.transform.position, vrrig.transform.position) < num))

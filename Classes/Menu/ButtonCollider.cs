@@ -27,15 +27,18 @@ namespace externallol.Classes
                     Time.time +
                     0.2f;
 
-            GorillaTagger.Instance.StartVibration(
-                    pressingRightHand,
-                    GorillaTagger.Instance.tagHapticStrength / 2f,
-                    GorillaTagger.Instance.tagHapticDuration / 2f);
+            // Haptics/sound are cosmetic: skip them if the player isn't ready, but still handle the click.
+            if (GorillaTagger.Instance != null)
+                GorillaTagger.Instance.StartVibration(
+                        pressingRightHand,
+                        GorillaTagger.Instance.tagHapticStrength / 2f,
+                        GorillaTagger.Instance.tagHapticDuration / 2f);
 
-            VRRig.LocalRig.PlayHandTapLocal(
-                    114,
-                    pressingRightHand,
-                    0.4f);
+            if (PlayerGuard.HasLocalRig)
+                VRRig.LocalRig.PlayHandTapLocal(
+                        114,
+                        pressingRightHand,
+                        0.4f);
 
             bool? incrementDirection =
                     incremental

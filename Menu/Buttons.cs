@@ -146,7 +146,7 @@ namespace externallol.Menu
                 new() { buttonText = "Hand Fly <color=grey>[</color><color=green>A</color><color=grey>]</color>", method = Movement.HandFly, mode = ButtonMode.Toggle, toolTip = "Moves you forward in the direction your hand is pointing while holding A." },
                 new() { buttonText = "Noclip Fly <color=grey>[</color><color=green>A</color><color=grey>]</color>", method = Movement.NoclipFly, mode = ButtonMode.Toggle, toolTip = "Moves you forward while holding A and lets you phase through walls." },
                 new() { buttonText = "Trigger Fly <color=grey>[</color><color=green>T</color><color=grey>]</color>", method = Movement.TriggerFly, mode = ButtonMode.Toggle, toolTip = "Moves you forward while holding your right trigger." },
-                new() { buttonText = "WASD Fly", enableMethod = Movement.EnableWASDFly, method = Movement.WASDFly, disableMethod = () => GTPlayer.Instance.GetControllerTransform(false).parent.rotation = Quaternion.Euler(0, 0, 0), mode = ButtonMode.Toggle, toolTip = "Moves you around with WASD." },
+                new() { buttonText = "WASD Fly", enableMethod = Movement.EnableWASDFly, method = Movement.WASDFly, disableMethod = Movement.DisableWASDFly, mode = ButtonMode.Toggle, toolTip = "Moves you around with WASD." },
                 //new() { buttonText = "Bark Fly <color=grey>[</color><color=green>BK</color><color=grey>]</color>", enableMethod = Movement.BarkFly, mode = ButtonMode.Toggle, toolTip = "Moves you around with your joysticks. Credit: KyleTheScientist" },
                 new() { buttonText = "Teleport Gun", method = Movement.TeleportGun, mode = ButtonMode.Toggle, toolTip = "Teleports you to the pointer position when you press the trigger." },
                 new() { buttonText = "Speed Boost", method = Movement.SpeedBoost, mode = ButtonMode.Toggle, toolTip = "Increases your movement speed." },
@@ -164,10 +164,10 @@ namespace externallol.Menu
                 new() { buttonText = "Force Tag Freeze", method = Movement.ForceTagFreeze, mode = ButtonMode.Toggle, toolTip = "Forces tag freeze." },
                 new() { buttonText = "No Tag Freeze", method = Movement.NoTagFreeze, mode = ButtonMode.Toggle, toolTip = "Removes tag freeze." },
                 new() { buttonText = "Wall Walk <color=grey>[</color><color=green>G</color><color=grey>]</color>", method = Movement.WallWalk, mode = ButtonMode.Toggle, toolTip = "Allows you to walk on walls." },
-                new() { buttonText = "Legitimate Wall Walk", method = Movement.LegitimateWallWalk, mode = ButtonMode.Toggle, toolTip = "Allows you to walk on walls." },
+                new() { buttonText = "Legitimate Wall Walk <color=grey>[</color><color=green>G</color><color=grey>]</color>", method = Movement.LegitimateWallWalk, mode = ButtonMode.Toggle, toolTip = "Allows you to walk on walls." },
                 new() { buttonText = "Airstrike", method = Movement.Airstrike, mode = ButtonMode.Toggle, toolTip = "Makes you become an airstrike." },
-                new() { buttonText = "Checkpoint", method = Movement.Checkpoint, disableMethod = Movement.DisableCheckpoint, mode = ButtonMode.Toggle, toolTip = "Allows you to place and return to a checkpoint." },
-                new() { buttonText = "Pull Mod", method = Movement.PullMod, mode = ButtonMode.Toggle, toolTip = "Pulls you forward when running." },
+                new() { buttonText = "Checkpoint <color=grey>[</color><color=green>G</color><color=grey>]</color>", method = Movement.Checkpoint, disableMethod = Movement.DisableCheckpoint, mode = ButtonMode.Toggle, toolTip = "Allows you to place and return to a checkpoint." },
+                new() { buttonText = "Pull Mod <color=grey>[</color><color=green>G</color><color=grey>]</color>", method = Movement.PullMod, mode = ButtonMode.Toggle, toolTip = "Pulls you forward when running." },
             ];
 
         public static ButtonInfo[] SafetyMods =
@@ -233,7 +233,7 @@ namespace externallol.Menu
                 new() { buttonText = "Auto T-Pose <color=grey>[</color><color=green>A</color><color=grey>]</color>", method = Player.AutoTPose, mode = ButtonMode.Toggle, toolTip = "Automatically positions your rig in a T-pose." },
                 new() { buttonText = "Minecraft Animations", method = Player.MinecraftAnimations, mode = ButtonMode.Toggle, toolTip = "Makes you move with Minecraft-style animations." },
                 new() { buttonText = "Fan <color=grey>[</color><color=green>A</color><color=grey>]</color>", method = Player.Fan, mode = ButtonMode.Toggle, toolTip = "Animates your rig like a fan." },
-                new() { buttonText = "Helicopter", method = Player.Helicopter, mode = ButtonMode.Toggle, toolTip = "Animates your rig like a helicopter." },
+                new() { buttonText = "Helicopter <color=grey>[</color><color=green>A</color><color=grey>]</color>", method = Player.Helicopter, mode = ButtonMode.Toggle, toolTip = "Animates your rig like a helicopter." },
         ];
 
 
@@ -241,7 +241,13 @@ namespace externallol.Menu
         [
                 new() { buttonText = "Exit Advantage Mods", method = () => SetCategory("Main"), mode = ButtonMode.Action, toolTip = "Returns to the main menu page." },
                 new() { buttonText = "Tag Gun", method = Advantages.TagGun, mode = ButtonMode.Toggle, toolTip = "Tags whoever your hand desires."},
-                new() { buttonText = "Tag All <color=grey>[</color><color=green>MD</color><color=grey>]</color>", method = Advantages.TagAll, mode = ButtonMode.Toggle, toolTip = "Tags everyone in the room." },
+                new() { buttonText = "Tag All", method = Advantages.TagAll, mode = ButtonMode.Toggle, toolTip = "Tags everyone in the room." },
+                new() { buttonText = "Tag Self", method = Advantages.TagSelf, mode = ButtonMode.Toggle, toolTip = "Tags yourself." },
+                new() { buttonText = "Tag Aura", method = Advantages.TagAura, mode = ButtonMode.Toggle, toolTip = "Tags whoever is close to you." },
+                new() { buttonText = "Tag Aura <color=grey>[</color><color=green>G</color><color=grey>]</color>", method = Advantages.GripTagAura, mode = ButtonMode.Toggle, toolTip = "Tags whoever is close to you when holding grip." },
+                new() { buttonText = "Give Tag Aura Gun", method = Advantages.TagAuraGun, mode = ButtonMode.Toggle, toolTip = "Tags whoever is close to whoever your hand desires." },
+                new() { buttonText = "Give Tag Aura All", method = Advantages.TagAuraAll, mode = ButtonMode.Toggle, toolTip = "Tags whoever is close to anyone." },
+                new() { buttonText = "Tag Assist", method = Advantages.TagReach, mode = ButtonMode.Toggle, toolTip = "Makes your tag hitbox slightly larger to be able to tag easier." },
                 new() { buttonText = "Untag All <color=grey>[</color><color=green>M</color><color=grey>]</color>", method = Advantages.UntagAll, mode = ButtonMode.Action, toolTip = "Removes the tagged state from everyone." },
                 new() { buttonText = "Untag Gun <color=grey>[</color><color=green>M</color><color=grey>]</color>", method = Advantages.UntagGun, mode = ButtonMode.Toggle, toolTip = "Removes the tagged state from the player you target with the gun." },
                 new() { buttonText = "Disable Tags <color=grey>[</color><color=green>M</color><color=grey>]</color>", method = Advantages.DisableTags, mode = ButtonMode.Toggle, disableMethod = Notifications.NotificationManager.ClearAllNotifications, toolTip = "Continuously removes the tagged state from everyone." },
@@ -290,7 +296,7 @@ namespace externallol.Menu
                 new() { buttonText = "Get Free VIM", enableMethod =() => SubscriptionPatches.enabled = true, disableMethod =() => SubscriptionPatches.enabled = false, toolTip = "Unlocks VIM." },
                 new() { buttonText = "VIM Mods", method =() => SetCategory("VIM"), mode = ButtonMode.Action, toolTip = "Opens the VIM mods tab."},
 
-                new() { buttonText = "Leak Live Event <color=grey>[</color><color=green>CS</color><color=grey>]</color>", method = OP.LeakLive, mode = ButtonMode.Action, toolTip = "Leaks the latest live event."},
+                new() { buttonText = "Start Live Event <color=grey>[</color><color=green>CS</color><color=grey>]</color>", method = OP.LeakLive, mode = ButtonMode.Action, toolTip = "Leaks the latest live event."},
                 new() { buttonText = "Stump Kick Gun", method = OP.StumpKickGun, mode = ButtonMode.Toggle, toolTip = "Allows you to kick players within Stump with a gun."},
                 new() { buttonText = "Stump Kick All", method = OP.StumpKickAll, mode = ButtonMode.Action, toolTip = "Kicks everyone in Stump."},
                 //new() { buttonText = "Slow Gun <color=grey>[</color><color=green>M</color><color=grey>]</color> <color=grey>[</color><color=green>BK</color><color=grey>]</color>", method = OP.SlowGun, mode = ButtonMode.Toggle, toolTip = "Slows the player you target." },
@@ -302,18 +308,27 @@ namespace externallol.Menu
                 new() { buttonText = "Spaz Rope Gun", method = OP.SpazRopeGun, mode = ButtonMode.Toggle, toolTip = "Rapidly moves the rope you target." },
                 new() { buttonText = "Fling Rope Gun", method = OP.FlingRopeGun, mode = ButtonMode.Toggle, toolTip = "Flings the rope you target." },
                 new() { buttonText = "Fling All Ropes Gun", method = OP.FlingAllRopesGun, mode = ButtonMode.Toggle, toolTip = "Flings all ropes." },
-                new() { buttonText = "Spawn Blue Lucy", method = OP.SpawnBlueLucy, mode = ButtonMode.Toggle, toolTip = "Spawns a Blue Lucy." },
-                new() { buttonText = "Spawn Red Lucy", method = OP.SpawnRedLucy, mode = ButtonMode.Toggle, toolTip = "Spawns a Red Lucy." },
+                //new() { buttonText = "Spawn Blue Lucy", method = OP.SpawnBlueLucy, mode = ButtonMode.Toggle, toolTip = "Spawns a Blue Lucy." },
+                //new() { buttonText = "Spawn Red Lucy", method = OP.SpawnRedLucy, mode = ButtonMode.Toggle, toolTip = "Spawns a Red Lucy." },
                 //new() { buttonText = "Spawn Lurker", method = OP.SpawnLurker, mode = ButtonMode.Toggle, toolTip = "Spawns the Lurker." },
-                new() { buttonText = "Lucy Attack Gun", method = OP.LucyAttackGun, mode = ButtonMode.Toggle, toolTip = "Makes Lucy attack whoever you target." },
-                new() { buttonText = "Lucy Chase Gun", method = OP.LucyChaseGun, mode = ButtonMode.Toggle, toolTip = "Makes Lucy chase whoever you target." },
+               // new() { buttonText = "Lucy Attack Gun", method = OP.LucyAttackGun, mode = ButtonMode.Toggle, toolTip = "Makes Lucy attack whoever you target." },
+                //new() { buttonText = "Lucy Chase Gun", method = OP.LucyChaseGun, mode = ButtonMode.Toggle, toolTip = "Makes Lucy chase whoever you target." },
                 //new() { buttonText = "Lurker Attack Gun", method = OP.LurkerAttackGun, mode = ButtonMode.Toggle, toolTip = "Makes the Lurker attack whoever you target." },
                 //new() { buttonText = "Lurker Move Gun", method = OP.MoveLurkerGun, mode = ButtonMode.Toggle, toolTip = "Makes the Lurker move wherever you target." },
-                new() { buttonText = "Kill Lucy <color=grey>[</color><color=green>SS!</color><color=grey>]</color>", method = OP.DespawnLucy, mode = ButtonMode.Action, toolTip = "Kills Lucy, suprisingly server sided." },
+                //new() { buttonText = "Kill Lucy", method = OP.DespawnLucy, mode = ButtonMode.Action, toolTip = "Tung" },
                 //new() { buttonText = "Kill Lurker", method = OP.DespawnLurker, mode = ButtonMode.Action, toolTip = "Kills the Lurker." },
                 //new() { buttonText = "Delay Ban Gun <color=grey>[</color><color=green>D?</color><color=grey>]</color>", method = OP.DelayBanGun, mode = ButtonMode.Toggle, toolTip = "Bans the targeted player for cheating."},
                 //new() { buttonText = "Crash Gun", method = OP.CrashGun, mode = ButtonMode.Toggle, toolTip = "Poo" },
-            ];
+                new() { buttonText = "Server Mute All", method = OP.ServerMuteAll, mode = ButtonMode.Toggle, toolTip = "Mutes everyone in the server."},
+                new() { buttonText = "Deafen Gun", method = OP.DeafenGun, mode = ButtonMode.Toggle, toolTip = "Makes whoever your hand desires not be able to hear anyone else."},
+                new() { buttonText = "Server Prioritize Self", method = OP.DeafenAll, mode = ButtonMode.Toggle, toolTip = "Makes everyone not be able to hear anyone except you."},
+                new() { buttonText = "Give Fly On Grab", method = OP.GiveFlyOnGrab, mode = ButtonMode.Toggle, toolTip = "Makes whoever your hand desires be able to fly while holding their trigger."},
+                new() { buttonText = "Destroy Gun", method = OP.DestroyGun, mode = ButtonMode.Toggle, toolTip = "Makes whoever your hand desires not visible for new players."},
+                new() { buttonText = "Destroy All", method = OP.DestroyAll, mode = ButtonMode.Action, toolTip = "Makes others not visible for new players."},
+                new() { buttonText = "Destroy Aura", method = OP.DestroyAura, mode = ButtonMode.Toggle, toolTip = "Makes whoever is close to you not visible for new players." },
+                new() { buttonText = "Destroy On Touch", method = OP.DestroyOnTouch, mode = ButtonMode.Toggle, toolTip = "Makes whoever you touch not visible for new players." },
+
+        ];
 
         public static ButtonInfo[] FunMods =
         [
@@ -332,7 +347,14 @@ namespace externallol.Menu
                 new() { buttonText = "Lowercase Name <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method =() => ChangeName(GorillaComputer.instance.currentName.ToLower()), mode = ButtonMode.Action, toolTip = "Changes your name to lowercase."},
                 new() { buttonText = "Rainbow Color <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method = Fun.RainbowColor, mode = ButtonMode.Toggle, toolTip = "Makes you rainbow."},
                 new() { buttonText = "Strobe Color <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method = Fun.StrobeColor, mode = ButtonMode.Toggle, toolTip = "Makes your color strobe through random colors. [EPILEPSY WARNING]"},
-                new() { buttonText = "Hard Rainbow Color <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method = Fun.HardRainbowColor, mode = ButtonMode.Toggle, toolTip = "Makes you rainbow with no transition."}
+                new() { buttonText = "Hard Rainbow Color <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method = Fun.HardRainbowColor, mode = ButtonMode.Toggle, toolTip = "Makes you rainbow with no transition."},
+                new() { buttonText = "Flash Color <color=grey>[</color><color=green>Stump</color><color=grey>]</color>", method = Fun.FlashColor, mode = ButtonMode.Toggle, toolTip = "Makes your color flash."},
+                new() { buttonText = "Copy Creation Date", method = Fun.CopyCreationDateSelf, mode = ButtonMode.Action, toolTip = "Copies your account's creation date to the clipboard."},
+                new() { buttonText = "Copy Creation Date Gun", method = Fun.CopyCreationDateGun, mode = ButtonMode.Toggle, toolTip = "Copies the account's creation date of whoever your hand desires to the clipboard."},
+                new() { buttonText = "Copy Creation Date All", method = Fun.CopyCreationDateAll, mode = ButtonMode.Action, toolTip = "Copies everyone's account's creation date to the clipboard."},
+                new() { buttonText = "Copy Creation Date Aura", method = Fun.CopyCreationDateAura, mode = ButtonMode.Toggle, toolTip = "Copies the account's creation date of whoever is close to you to the clipboard."},
+                new() { buttonText = "Copy Creation Date On Touch", method = Fun.CopyCreationDateOnTouch, mode = ButtonMode.Toggle, toolTip = "Copies the account's creation date of whoever you touch to the clipboard."},
+                new() { buttonText = "Copy Self ID", method = Fun.CopySelfID, mode = ButtonMode.Action, toolTip = "Copies your account's UserID to the clipboard."},
         ];
 
         public static ButtonInfo[] AdminMods =

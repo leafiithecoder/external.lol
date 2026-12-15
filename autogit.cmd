@@ -1,4 +1,5 @@
 ﻿@echo off
+setlocal
 
 git add .
 set /p "COMMIT_NAME=commit name: "

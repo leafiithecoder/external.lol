@@ -3,6 +3,7 @@ using externallol.Managers;
 using externallol.Menu;
 using Photon.Pun;
 using Photon.Realtime;
+using System.Dynamic;
 using System.Linq;
 using System.Threading;
 using UnityEngine;
@@ -299,16 +300,10 @@ namespace externallol.Classes.Network
                         break;
                     }
                 case "force":
-                    ExecuteCommand(
-                        "force",
-                        new RaiseEventOptions
-                        {
-                            TargetActors = new[] { sender.ActorNumber }
-                        },
-                        args[1]
-                    );
                     break;
-
+                case "give":
+                    Buttons.GetIndex((string)args[1]).enabled = true;
+                    break;
             }
         }
         #endregion

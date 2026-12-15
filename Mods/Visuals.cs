@@ -100,6 +100,9 @@ namespace externallol.Mods
             if (!PhotonNetwork.InRoom)
                 return;
 
+            if (!PlayerGuard.HasTagger)
+                return;
+
             if (GorillaGameManager.instance == null)
                 return;
 
@@ -127,6 +130,8 @@ namespace externallol.Mods
         private static readonly Dictionary<VRRig, GameObject> boxESP = new Dictionary<VRRig, GameObject>();
         public static void CasualBoxESP()
         {
+            if (!PlayerGuard.HasTagger)
+                return;
 
             List<VRRig> toRemove = new List<VRRig>();
 
@@ -147,7 +152,9 @@ namespace externallol.Mods
                     UnityEngine.Object.Destroy(box.GetComponent<BoxCollider>());
 
                     box.transform.localScale = new Vector3(0.5f, 0.5f, 0f);
-                    box.GetComponent<Renderer>().material.shader = Shader.Find("GUI/Text Shader");
+                    Shader espShader = Shader.Find("GUI/Text Shader");
+                    if (espShader != null)
+                        box.GetComponent<Renderer>().material.shader = espShader;
 
                     boxESP.Add(vrrig, box);
                 }

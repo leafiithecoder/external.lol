@@ -19,6 +19,16 @@ namespace externallol.Classes
         public bool rainbow;
 
         public bool transparent;
+
+        // new Gradient() allocates a native object. It used to be created on EVERY colour lookup
+        // (per menu object, per frame, plus 128x per gradient texture), so one instance is cached and
+        // only rebuilt when the keys actually change.
+        private Gradient         cachedGradient;
+        private GradientColorKey[] cachedKeys;
+
+        private int   cachedFrame = -1;
+        private Color cachedColor;
+
         public static GradientColorKey[] GetSolidGradient(Color color) =>
                 new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f), };
 
@@ -37,7 +47,7 @@ namespace externallol.Classes
                 return Main.RandomColor();
 
             if (copyRigColor)
-                return RigManager.GetPlayerColor(VRRig.LocalRig);
+                return PlayerGuard.HasLocalRig ? RigManager.GetPlayerColor(VRRig.LocalRig) : Color.white;
 
             if (transparent)
             {
@@ -62,6 +72,7 @@ namespace externallol.Classes
             copyRigColor = false;
 
             customColor = null;
+            cachedFrame = -1;
 
             if (colors.Length <= 2)
                 colors = GetSimpleGradient(colors[0].color, colors[^1].color);
@@ -84,6 +95,7 @@ namespace externallol.Classes
             copyRigColor = false;
 
             customColor = null;
+            cachedFrame = -1;
 
             for (int i = 0; i < colors.Length; i++)
                 colors[i].color = color;
@@ -101,11 +113,11 @@ namespace externallol.Classes
                 return Main.RandomColor();
 
             if (copyRigColor)
-                return RigManager.GetPlayerColor(VRRig.LocalRig);
+                return PlayerGuard.HasLocalRig ? RigManager.GetPlayerColor(VRRig.LocalRig) : Color.white;
 
             if (transparent)
             {
-                Color targetColor = new Gradient { colorKeys = colors, }.Evaluate(time);
+                Color targetColor = GetGradient().Evaluate(time);
                 targetColor.a = 0f;
 
                 return targetColor;
@@ -114,15 +126,77 @@ namespace externallol.Classes
             if (customColor != null)
                 return customColor?.Invoke() ?? Color.magenta;
 
-            return new Gradient { colorKeys = colors, }.Evaluate(time);
+            return GetGradient().Evaluate(time);
         }
 
-        public Color GetCurrentColor(float offset = 0f) =>
-                GetColorTime((offset + Time.time * Settings.gradientSpeed) % 1f);
+        private Gradient GetGradient()
+        {
+            cachedGradient ??= new Gradient();
 
-        public bool IsFlat() =>
-                !rainbow          && !pastelRainbow && !epileptic && !copyRigColor &&
-                colors.Length > 0 && colors.All(key => key.color == colors[0].color);
+            if (!KeysMatchCache())
+            {
+                cachedGradient.colorKeys = colors;
+
+                if (cachedKeys == null || cachedKeys.Length != colors.Length)
+                    cachedKeys = new GradientColorKey[colors.Length];
+
+                for (int i = 0; i < colors.Length; i++)
+                    cachedKeys[i] = colors[i];
+            }
+
+            return cachedGradient;
+        }
+
+        private bool KeysMatchCache()
+        {
+            if (cachedKeys == null || cachedKeys.Length != colors.Length)
+                return false;
+
+            for (int i = 0; i < colors.Length; i++)
+            {
+                if (cachedKeys[i].color != colors[i].color ||
+                    cachedKeys[i].time  != colors[i].time)
+                    return false;
+            }
+
+            return true;
+        }
+
+        public Color GetCurrentColor(float offset = 0f)
+        {
+            // Every menu object asking for the same animated colour in the same frame gets one result.
+            // (Random/rig/custom colours are intentionally not cached.)
+            bool cacheable = offset == 0f && !epileptic && !copyRigColor && customColor == null;
+
+            if (cacheable && cachedFrame == Time.frameCount)
+                return cachedColor;
+
+            Color color = GetColorTime((offset + Time.time * Settings.gradientSpeed) % 1f);
+
+            if (cacheable)
+            {
+                cachedFrame = Time.frameCount;
+                cachedColor = color;
+            }
+
+            return color;
+        }
+
+        public bool IsFlat()
+        {
+            if (rainbow || pastelRainbow || epileptic || copyRigColor || colors.Length == 0)
+                return false;
+
+            Color first = colors[0].color;
+
+            for (int i = 1; i < colors.Length; i++)
+            {
+                if (colors[i].color != first)
+                    return false;
+            }
+
+            return true;
+        }
 
         public ExtGradient Clone() =>
                 new()

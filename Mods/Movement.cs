@@ -24,6 +24,7 @@ public abstract class Movement
     public static bool previousTeleportTrigger;
     public static void Fly()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if (!ControllerInputPoller.instance.rightControllerPrimaryButton)
             return;
 
@@ -33,6 +34,7 @@ public abstract class Movement
 
     public static void TriggerFly()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if (rightTriggerPressed)
         {
             GTPlayer.Instance.transform.position += GorillaTagger.Instance.headCollider.transform.forward * Time.deltaTime * Settings.Movement.flySpeed;
@@ -42,6 +44,7 @@ public abstract class Movement
 
     public static void HandFly()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if (rightPrimary)
         {
             GTPlayer.Instance.transform.position += TrueRightHand().forward * (Time.deltaTime * Settings.Movement.flySpeed);
@@ -52,6 +55,7 @@ public abstract class Movement
     public static bool noclip;
     public static void NoclipFly()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if (rightPrimary)
         {
             GTPlayer.Instance.transform.position += GorillaTagger.Instance.headCollider.transform.forward * (Time.deltaTime * Settings.Movement.flySpeed);
@@ -209,6 +213,7 @@ public abstract class Movement
 
     public static void Frozone()
     {
+        if (!PlayerGuard.HasTagger) return;
         HandleFrozone(true);
         HandleFrozone(false);
 
@@ -352,6 +357,7 @@ public abstract class Movement
 
     public static void TeleportGun()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (GetGunInput(false))
         {
             var GunData = RenderGun();
@@ -371,6 +377,7 @@ public abstract class Movement
 
     public static void SpeedBoost()
     {
+        if (!PlayerGuard.HasPlayer) return;
         bool hasControl = gripSpeedBoost || triggerSpeedBoost;
 
         if (!hasControl)
@@ -419,19 +426,46 @@ public abstract class Movement
             }
         }
     }
-    public static void EnableSteamLongArms() =>
-        GTPlayer.Instance.transform.localScale = Vector3.one * VRRig.LocalRig.NativeScale * Settings.Movement.armLength;
-    public static void DisableSteamLongArms() =>
-        GTPlayer.Instance.transform.localScale = Vector3.one * VRRig.LocalRig.NativeScale;
+    private static bool steamArmsEngaged;
+    private static Vector3 steamArmsOriginalScale = Vector3.one;
+    public static void EnableSteamLongArms()
+    {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasLocalRig) return;
+
+        Transform root = GTPlayer.Instance.transform;
+
+        // Remember the real scale once, so disabling restores it instead of guessing.
+        if (!steamArmsEngaged)
+        {
+            steamArmsOriginalScale = root.localScale;
+            steamArmsEngaged = true;
+        }
+
+        root.localScale = Vector3.one * VRRig.LocalRig.NativeScale * Settings.Movement.armLength;
+    }
+    public static void DisableSteamLongArms()
+    {
+        // Also runs at startup for a saved-off toggle. If it was never engaged, leave the
+        // player's scale alone (the camera is parented under this transform).
+        if (!steamArmsEngaged) return;
+
+        steamArmsEngaged = false;
+
+        if (!PlayerGuard.HasPlayer) return;
+
+        GTPlayer.Instance.transform.localScale = steamArmsOriginalScale;
+    }
 
     public static void StickLongArms()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         GTPlayer.Instance.GetControllerTransform(true).transform.position = GorillaTagger.Instance.leftHandTransform.position + GorillaTagger.Instance.leftHandTransform.forward * ((Settings.Movement.armLength - 0.917f) * GTPlayer.Instance.scale);
         GTPlayer.Instance.GetControllerTransform(false).transform.position = GorillaTagger.Instance.rightHandTransform.position + GorillaTagger.Instance.rightHandTransform.forward * ((Settings.Movement.armLength - 0.917f) * GTPlayer.Instance.scale);
     }
 
     public static void BarkFly()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         Vector3 inputDirection = new Vector3(leftJoystick.x, rightJoystick.y, leftJoystick.y);
 
         Vector3 playerForward = GTPlayer.Instance.bodyCollider.transform.forward.X_Z();
@@ -447,6 +481,7 @@ public abstract class Movement
     public static GameObject stickpart;
     public static void StickyHands()
     {
+        if (!PlayerGuard.HasPlayer) return;
         if (stickpart == null)
         {
             stickpart = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -472,24 +507,57 @@ public abstract class Movement
         }
     }
     public static float oldSlide;
+    public static float oldSlideFactor;
+    private static bool slideControlEngaged;
     public static void EnableSlideControl()
     {
-        oldSlide = GTPlayer.Instance.slideControl;
+        if (!PlayerGuard.HasPlayer) return;
+
+        if (!slideControlEngaged)
+        {
+            oldSlide = GTPlayer.Instance.slideControl;
+            oldSlideFactor = GTPlayer.Instance.slideFactor;
+            slideControlEngaged = true;
+        }
+
         GTPlayer.Instance.slideControl = 1f;
         GTPlayer.Instance.slideFactor = 0f;
     }
-    public static void DisableSlideControl() =>
+    public static void DisableSlideControl()
+    {
+        // Runs at startup for a saved-off toggle: without this check slideControl was set to 0.
+        if (!slideControlEngaged) return;
+
+        slideControlEngaged = false;
+
+        if (!PlayerGuard.HasPlayer) return;
+
         GTPlayer.Instance.slideControl = oldSlide;
+        GTPlayer.Instance.slideFactor = oldSlideFactor;
+    }
 
     
-    public static void LowGravity() =>
+    public static void LowGravity()
+    {
+        if (!PlayerGuard.HasTagger) return;
+
         GorillaTagger.Instance.rigidbody.AddForce(Vector3.up * 6.66f, ForceMode.Acceleration);
-    public static void ZeroGravity() =>
+    }
+    public static void ZeroGravity()
+    {
+        if (!PlayerGuard.HasTagger) return;
+
         GorillaTagger.Instance.rigidbody.AddForce(-Physics.gravity, ForceMode.Acceleration);
-    public static void HighGravity() =>
+    }
+    public static void HighGravity()
+    {
+        if (!PlayerGuard.HasTagger) return;
+
         GorillaTagger.Instance.rigidbody.AddForce(Vector3.down * 7.77f, ForceMode.Acceleration);
+    }
     public static void UpAndDown()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (rightTrigger > 0.5f || rightGrab)
             ZeroGravity();
 
@@ -501,6 +569,7 @@ public abstract class Movement
     }
     public static void LeftAndRight()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (rightTrigger > 0.5f || rightGrab)
             ZeroGravity();
 
@@ -512,6 +581,7 @@ public abstract class Movement
     }
     public static void ForwardsAndBackwards()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (rightTrigger > 0.5f || rightGrab)
             ZeroGravity();
 
@@ -521,10 +591,18 @@ public abstract class Movement
         if (rightGrab)
             GorillaTagger.Instance.rigidbody.linearVelocity += GorillaTagger.Instance.bodyCollider.transform.forward * (Time.deltaTime * Settings.Movement.flySpeed * -3f);
     }
-    public static void ForceTagFreeze() =>
+    public static void ForceTagFreeze()
+    {
+        if (!PlayerGuard.HasPlayer) return;
+
         GTPlayer.Instance.disableMovement = true;
-    public static void NoTagFreeze() =>
+    }
+    public static void NoTagFreeze()
+    {
+        if (!PlayerGuard.HasPlayer) return;
+
         GTPlayer.Instance.disableMovement = false;
+    }
 
     public static float startX = -1f;
     public static float startY = -1f;
@@ -534,18 +612,40 @@ public abstract class Movement
 
     public static Vector3 lastPosition = Vector3.zero;
 
+    private static bool wasdFlyEngaged;
     public static void EnableWASDFly()
     {
+        if (!PlayerGuard.HasTagger) return;
+
         lastPosition = GorillaTagger.Instance.rigidbody.transform.position;
 
         if (XRSettings.isDeviceActive && Time.time < timeMenuStarted + 1f)
             Toggle("WASD Fly");
+    }
+    public static void DisableWASDFly()
+    {
+        // Only undo the turn-parent rotation if WASD Fly actually rotated it. Previously this ran
+        // at startup for a saved-off toggle and reset the camera rig's rotation to identity.
+        if (!wasdFlyEngaged) return;
+
+        wasdFlyEngaged = false;
+
+        if (PlayerGuard.TryGetTurnParent(out Transform turnParent))
+            turnParent.rotation = Quaternion.Euler(0f, 0f, 0f);
     }
 
     public static void WASDFly()
     {
         if (Keyboard.current == null || Mouse.current == null)
             return;
+
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger || !PlayerGuard.HasRigParts)
+            return;
+
+        if (!PlayerGuard.TryGetTurnParent(out Transform parentTransform))
+            return;
+
+        wasdFlyEngaged = true;
 
         ZeroGravity();
 
@@ -565,8 +665,6 @@ public abstract class Movement
 
         if (!menu)
         {
-            Transform parentTransform = GTPlayer.Instance.GetControllerTransform(false).parent;
-
             float turnSpeed = 250f;
 
             if (LeftArrow)
@@ -657,6 +755,7 @@ public abstract class Movement
 
     public static void WallWalk()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if (GTPlayer.Instance.IsHandTouching(true) || GTPlayer.Instance.IsHandTouching(false))
         {
             RaycastHit ray = GTPlayer.Instance.lastHitInfoHand;
@@ -675,6 +774,7 @@ public abstract class Movement
 
     public static void LegitimateWallWalk()
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         float range = 0.2f;
         float power = -2f;
         bool wallWalkKey = rightGrab || leftGrab;
@@ -697,6 +797,7 @@ public abstract class Movement
     }
     public static void Airstrike()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (GetGunInput(false))
         {
             var GunData = RenderGun();
@@ -716,6 +817,7 @@ public abstract class Movement
     public static GameObject CheckPoint;
     public static void Checkpoint()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (rightGrab)
         {
             if (CheckPoint == null)
@@ -752,6 +854,7 @@ public abstract class Movement
     private static readonly Dictionary<bool, bool> previousTouchingGround = new Dictionary<bool, bool>();
     public static void ProcessPullHand(bool left)
     {
+        if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
         if ((left ? !leftGrab : !rightGrab))
             return;
 
@@ -781,6 +884,7 @@ public abstract class Movement
 
     public static void GroundHelper()
     {
+        if (!PlayerGuard.HasTagger) return;
         if (rightGrab)
         {
             Vector3 x3 = GorillaTagger.Instance.rigidbody.linearVelocity;

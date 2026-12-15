@@ -14,7 +14,7 @@ namespace externallol.Patches.Internal
 
 		public static void Postfix(VRRig __instance)
 		{
-			if (__instance.isLocal)
+			if (__instance != null && __instance.isLocal)
 			{
 				if (enabled)
 				{
@@ -28,6 +28,9 @@ namespace externallol.Patches.Internal
 							rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
 							break;
 						case 2:
+							if (!PlayerGuard.HasTagger)
+								break;
+
 							rotation = Quaternion.Euler(0f, GorillaTagger.Instance.headCollider.transform.rotation.eulerAngles.y + 180f, 0f);
 							break;
 					}

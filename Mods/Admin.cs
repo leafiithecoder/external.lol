@@ -154,6 +154,7 @@ namespace externallol.Mods
 
         public static void BringAll()
         {
+            if (!PlayerGuard.HasTagger) return;
             if (Time.time > adminEventDelay)
             {
                 adminEventDelay = Time.time + 0.05f;
@@ -163,6 +164,7 @@ namespace externallol.Mods
 
         public static void BringGun()
         {
+            if (!PlayerGuard.HasTagger) return;
             if (GetGunInput(false))
             {
                 var GunData = RenderGun();

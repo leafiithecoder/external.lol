@@ -19,6 +19,7 @@ namespace externallol.Mods
         public static float delay;
         public static void SendWaterRPC(Vector3 pos, Quaternion rot)
         {
+            if (!PlayerGuard.HasTagger) return;
             if (delay < Time.time)
             {
                 delay = Time.time + 0.2f;
@@ -44,6 +45,7 @@ namespace externallol.Mods
             object general = null,
             bool bypassDelay = false)
         {
+            if (!PlayerGuard.HasTagger) return;
             if (!CanCallWaterSplashNow() && !bypassDelay)
                 return;
 
@@ -96,6 +98,7 @@ namespace externallol.Mods
         public static float splashDel;
         public static void WaterSplashHands()
         {
+            if (!PlayerGuard.HasTagger) return;
             if (Time.time > splashDel && (rightGrab || leftGrab))
             {
                 BetaWaterSplash(rightGrab ? GorillaTagger.Instance.rightHandTransform.position : GorillaTagger.Instance.leftHandTransform.position, rightGrab ? GorillaTagger.Instance.rightHandTransform.rotation : GorillaTagger.Instance.leftHandTransform.rotation);
@@ -164,11 +167,19 @@ namespace externallol.Mods
             return false;
         }
 
-        public static void WaterSplashAura() =>
-            BetaWaterSplash(VRRig.LocalRig.transform.position + RandomVector3(2f), RandomQuaternion());
+        public static void WaterSplashAura()
+        {
+            if (!PlayerGuard.HasLocalRig) return;
 
-        public static void OrbitWaterSplash() =>
+            BetaWaterSplash(VRRig.LocalRig.transform.position + RandomVector3(2f), RandomQuaternion());
+        }
+
+        public static void OrbitWaterSplash()
+        {
+            if (!PlayerGuard.HasTagger) return;
+
             BetaWaterSplash(GorillaTagger.Instance.headCollider.transform.position + new Vector3(MathF.Cos((float)Time.frameCount / 30), 1f, MathF.Sin((float)Time.frameCount / 30)), RandomQuaternion());
+        }
 
         public static void WaterSplashGun()
         {
@@ -185,6 +196,7 @@ namespace externallol.Mods
 
         public static void WaterSplashAll()
         {
+            if (!PlayerGuard.HasLocalRig) return;
             foreach (VRRig rig in VRRigExtensions.ActiveRigs)
             {
                 if (CanCallWaterSplashNow())
@@ -205,6 +217,7 @@ namespace externallol.Mods
 
         public static void WaterSplashWalk()
         {
+            if (!PlayerGuard.HasPlayer || !PlayerGuard.HasTagger) return;
             if (GTPlayer.Instance.IsHandTouching(true))
             {
                 RaycastHit ray = GTPlayer.Instance.lastHitInfoHand;
@@ -220,6 +233,7 @@ namespace externallol.Mods
 
         public static void WaterL()
         {
+            if (!PlayerGuard.HasPlayer) return;
             if (ControllerInputPoller.instance.leftGrab)
             {
                 SendWaterRPC(GTPlayer.Instance.LeftHand.controllerTransform.position, GTPlayer.Instance.LeftHand.controllerTransform.rotation);
@@ -228,6 +242,7 @@ namespace externallol.Mods
 
         public static void WaterR()
         {
+            if (!PlayerGuard.HasPlayer) return;
             if (ControllerInputPoller.instance.rightGrab)
             {
                 SendWaterRPC(GTPlayer.Instance.RightHand.controllerTransform.position, GTPlayer.Instance.RightHand.controllerTransform.rotation);
@@ -292,12 +307,13 @@ namespace externallol.Mods
         {
             string id = PhotonNetwork.LocalPlayer.UserId;
             NotificationManager.SendNotification("<color=grey>[</color><color=green>SUCCESS</color><color=grey>]</color> " + id);
-            GUIUtility.systemCopyBuffer = id;
+            CopyText(id);
         }
 
         private static float soundSpamDelay;
         public static void SoundSpam(int soundId, bool constant = false)
         {
+            if (!PlayerGuard.HasTagger || !PlayerGuard.HasLocalRig) return;
             if (rightGrab || constant)
             {
                 if (Time.time > soundSpamDelay)
@@ -347,6 +363,7 @@ namespace externallol.Mods
 
         public static void CopyCreationDateAura()
         {
+            if (!PlayerGuard.HasLocalRig) return;
             if (!NetworkSystem.Instance.InRoom) return;
             List<VRRig> nearbyPlayers = new List<VRRig>();
 
@@ -398,7 +415,7 @@ namespace externallol.Mods
         public static void CopyCreationDate(string date)
         {
             NotificationManager.SendNotification("<color=grey>[</color><color=green>SUCCESS</color><color=grey>]</color> " + date);
-            GUIUtility.systemCopyBuffer = date;
+            CopyText(date);
         }
     }
 }

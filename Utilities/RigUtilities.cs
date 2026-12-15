@@ -61,7 +61,7 @@ namespace externallol.Utilities
             GetNetworkViewFromVRRig(p).GetView;
 
         public static VRRig GetClosestVRRig() =>
-            VRRig.LocalRig.GetClosest();
+            PlayerGuard.HasLocalRig ? VRRig.LocalRig.GetClosest() : null;
 
         public static readonly Dictionary<string, float> waitingForCreationDate = new Dictionary<string, float>();
         public static readonly Dictionary<string, string> creationDateCache = new Dictionary<string, string>();

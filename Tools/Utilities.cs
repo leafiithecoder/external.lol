@@ -72,7 +72,7 @@ namespace externallol.Tools
             External.Initialize();
             Debug.Log($"externallol // Initialized {Buttons.ButtonCount} buttons.");
             Debug.Log(AdminManager.banner);
-            _Managers._Load();
+            _Managers.Load();
         }
 
         public static void Shutdown()

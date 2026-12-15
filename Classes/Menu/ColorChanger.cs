@@ -26,6 +26,28 @@ namespace externallol.Classes
 
         private Material targetMaterial;
 
+        // What is currently applied to the material, so unchanged frames cost nothing.
+        private bool  hasApplied;
+        private bool  appliedGradient;
+        private bool  appliedTransparent;
+        private Color appliedColor;
+        private bool  highlighted;
+
+        private const float HighlightAmount = 0.22f;
+
+        /// <summary>Brightens a solid-colour button (used for hover feedback).</summary>
+        public void SetHighlight(bool value)
+        {
+            if (highlighted == value)
+                return;
+
+            highlighted = value;
+            hasApplied  = false;
+        }
+
+        /// <summary>Forces the next Update to re-apply colours (after swapping <see cref="colors"/>).</summary>
+        public void Refresh() => hasApplied = false;
+
         private void Start()
         {
             if (colors == null)
@@ -59,10 +81,20 @@ namespace externallol.Classes
                 return;
             }
 
-            targetRenderer.enabled = !colors.transparent;
+            bool transparent = colors.transparent;
 
-            if (colors.transparent)
+            if (!hasApplied || transparent != appliedTransparent)
+            {
+                targetRenderer.enabled = !transparent;
+                appliedTransparent     = transparent;
+            }
+
+            if (transparent)
+            {
+                hasApplied = true;
+
                 return;
+            }
 
             if (!spatialGradient || colors.IsFlat())
             {
@@ -76,14 +108,32 @@ namespace externallol.Classes
 
         private void ApplySolidColor()
         {
-            if (solidShader           != null &&
-                targetMaterial.shader != solidShader)
+            // Only touch the shader/texture when switching back from a gradient.
+            if (!hasApplied || appliedGradient)
             {
-                targetMaterial.shader = solidShader;
+                if (solidShader           != null &&
+                    targetMaterial.shader != solidShader)
+                {
+                    targetMaterial.shader = solidShader;
+                }
+
+                targetMaterial.mainTexture = null;
+                appliedGradient            = false;
+                hasApplied                 = false;
             }
 
-            targetMaterial.mainTexture = null;
-            targetMaterial.color       = colors.GetCurrentColor();
+            Color color = colors.GetCurrentColor();
+
+            if (highlighted)
+                color = Color.Lerp(color, Color.white, HighlightAmount);
+
+            if (!hasApplied || color != appliedColor)
+            {
+                targetMaterial.color = color;
+                appliedColor         = color;
+            }
+
+            hasApplied = true;
         }
 
         private void ApplyGradient()
@@ -97,25 +147,35 @@ namespace externallol.Classes
                 return;
             }
 
-            if (targetMaterial.shader != shader)
-                targetMaterial.shader = shader;
-
+            // Texture contents are regenerated once per gradient per frame; the material itself
+            // only needs configuring when it enters gradient mode.
             Texture2D texture = GetGradientTexture(
                     colors,
                     verticalGradient);
 
-            if (targetMaterial.HasProperty(MainTex))
-                targetMaterial.SetTexture(MainTex, texture);
+            if (!appliedGradient || !hasApplied)
+            {
+                if (targetMaterial.shader != shader)
+                    targetMaterial.shader = shader;
 
-            targetMaterial.mainTexture = texture;
+                if (targetMaterial.HasProperty(MainTex))
+                    targetMaterial.SetTexture(MainTex, texture);
 
-            if (targetMaterial.HasProperty(Color1))
-                targetMaterial.SetColor(Color1, Color.white);
+                targetMaterial.mainTexture = texture;
 
-            if (targetMaterial.HasProperty(Glossiness))
-                targetMaterial.SetFloat(Glossiness, 0f);
+                if (targetMaterial.HasProperty(Color1))
+                    targetMaterial.SetColor(Color1, Color.white);
 
-            targetMaterial.renderQueue = 2000;
+                if (targetMaterial.HasProperty(Glossiness))
+                    targetMaterial.SetFloat(Glossiness, 0f);
+
+                targetMaterial.renderQueue = 2000;
+
+                appliedGradient = true;
+                hasApplied      = true;
+            }
+            else if (targetMaterial.mainTexture != texture)
+                targetMaterial.mainTexture = texture;
         }
 
         private static Shader GetGradientShader()

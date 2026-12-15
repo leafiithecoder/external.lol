@@ -41,67 +41,76 @@ public static class RoundedButtonMesh
         float halfY = size.y / 2f;
         float halfZ = size.z / 2f;
 
-        List<Vector2> ring = new();
+        // Outline of the rounded rectangle (Y/Z plane) plus the outward normal at each point.
+        // Arcs include both end angles, so the straight edges between corners are exact and the
+        // duplicated corner points give those edges a single, flat normal.
+        List<Vector2> ring        = new();
+        List<Vector2> ringNormals = new();
 
-        AddCorner(
-                ring,
-                new Vector2(halfY - radius, halfZ - radius),
-                radius,
-                0f,
-                segments);
+        AddCorner(ring, ringNormals, new Vector2( halfY - radius,  halfZ - radius), radius,   0f, segments);
+        AddCorner(ring, ringNormals, new Vector2(-halfY + radius,  halfZ - radius), radius,  90f, segments);
+        AddCorner(ring, ringNormals, new Vector2(-halfY + radius, -halfZ + radius), radius, 180f, segments);
+        AddCorner(ring, ringNormals, new Vector2( halfY - radius, -halfZ + radius), radius, 270f, segments);
 
-        AddCorner(
-                ring,
-                new Vector2(-halfY + radius, halfZ - radius),
-                radius,
-                90f,
-                segments);
+        int count = ring.Count;
 
-        AddCorner(
-                ring,
-                new Vector2(-halfY + radius, -halfZ + radius),
-                radius,
-                180f,
-                segments);
+        List<Vector3> vertices  = new(count * 4 + 2);
+        List<Vector3> normals   = new(count * 4 + 2);
+        List<Vector2> uvs       = new(count * 4 + 2);
+        List<int>     triangles = new(count * 12);
 
-        AddCorner(
-                ring,
-                new Vector2(halfY - radius, -halfZ + radius),
-                radius,
-                270f,
-                segments);
-
-        List<Vector3> vertices  = new();
-        List<Vector2> uvs       = new();
-        List<int>     triangles = new();
-
+        // Front face (+X).
         int frontCenter = vertices.Count;
         vertices.Add(new Vector3(halfX, 0f, 0f));
+        normals.Add(Vector3.right);
         uvs.Add(new Vector2(0.5f, 0.5f));
 
         int frontStart = vertices.Count;
 
-        foreach (Vector2 point in ring)
+        for (int i = 0; i < count; i++)
         {
-            vertices.Add(new Vector3(halfX, point.x, point.y));
-            uvs.Add(GetUv(point, size));
+            vertices.Add(new Vector3(halfX, ring[i].x, ring[i].y));
+            normals.Add(Vector3.right);
+            uvs.Add(GetUv(ring[i], size));
         }
 
+        // Back face (-X).
         int backCenter = vertices.Count;
         vertices.Add(new Vector3(-halfX, 0f, 0f));
+        normals.Add(Vector3.left);
         uvs.Add(new Vector2(0.5f, 0.5f));
 
         int backStart = vertices.Count;
 
-        foreach (Vector2 point in ring)
+        for (int i = 0; i < count; i++)
         {
-            vertices.Add(new Vector3(-halfX, point.x, point.y));
-            uvs.Add(GetUv(point, size));
+            vertices.Add(new Vector3(-halfX, ring[i].x, ring[i].y));
+            normals.Add(Vector3.left);
+            uvs.Add(GetUv(ring[i], size));
         }
 
-        for (int i = 0; i < ring.Count; i++)
+        // Side wall: its own vertices so it can have outward-facing normals.
+        int sideFrontStart = vertices.Count;
+
+        for (int i = 0; i < count; i++)
         {
-            int next = (i + 1) % ring.Count;
+            vertices.Add(new Vector3(halfX, ring[i].x, ring[i].y));
+            normals.Add(new Vector3(0f, ringNormals[i].x, ringNormals[i].y));
+            uvs.Add(GetUv(ring[i], size));
+        }
+
+        int sideBackStart = vertices.Count;
+
+        for (int i = 0; i < count; i++)
+        {
+            vertices.Add(new Vector3(-halfX, ring[i].x, ring[i].y));
+            normals.Add(new Vector3(0f, ringNormals[i].x, ringNormals[i].y));
+            uvs.Add(GetUv(ring[i], size));
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
 
             triangles.Add(frontCenter);
             triangles.Add(frontStart + i);
@@ -111,13 +120,13 @@ public static class RoundedButtonMesh
             triangles.Add(backStart + next);
             triangles.Add(backStart + i);
 
-            triangles.Add(frontStart + i);
-            triangles.Add(backStart  + i);
-            triangles.Add(backStart  + next);
+            triangles.Add(sideFrontStart + i);
+            triangles.Add(sideBackStart  + i);
+            triangles.Add(sideBackStart  + next);
 
-            triangles.Add(frontStart + i);
-            triangles.Add(backStart  + next);
-            triangles.Add(frontStart + next);
+            triangles.Add(sideFrontStart + i);
+            triangles.Add(sideBackStart  + next);
+            triangles.Add(sideFrontStart + next);
         }
 
         Mesh mesh = new()
@@ -126,10 +135,10 @@ public static class RoundedButtonMesh
         };
 
         mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
         mesh.SetUVs(0, uvs);
         mesh.SetTriangles(triangles, 0);
 
-        mesh.RecalculateNormals();
         mesh.RecalculateBounds();
 
         return mesh;
@@ -137,19 +146,21 @@ public static class RoundedButtonMesh
 
     private static void AddCorner(
             List<Vector2> points,
+            List<Vector2> normals,
             Vector2       center,
             float         radius,
             float         startAngle,
             int           segments)
     {
-        for (int i = 0; i < segments; i++)
+        for (int i = 0; i <= segments; i++)
         {
-            float progress = i                             / (float)segments;
+            float progress = i / (float)segments;
             float angle    = (startAngle + progress * 90f) * Mathf.Deg2Rad;
 
-            points.Add(new Vector2(
-                    center.x + Mathf.Cos(angle) * radius,
-                    center.y + Mathf.Sin(angle) * radius));
+            Vector2 direction = new(Mathf.Cos(angle), Mathf.Sin(angle));
+
+            points.Add(center + direction * radius);
+            normals.Add(direction);
         }
     }
 

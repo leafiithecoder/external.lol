@@ -39,6 +39,9 @@ public static class Preferences
     private static bool loaded;
     private static bool buttonStatesApplied;
 
+    private static bool  savePending;
+    private static float saveDueTime;
+
     public static bool useBase64Encoding = true; // this does NOTHING you CANNOT stop me from being so evil muahahha *evil laugh*
 
 
@@ -52,6 +55,39 @@ public static class Preferences
         loadedData = LoadFile();
 
         LoadSavedSettings();
+
+        // Anything still waiting on the debounce is written when the game exits.
+        Application.quitting += Flush;
+    }
+
+    /// <summary>
+    /// Schedules a save shortly in the future. Rapid changes (clicking through the menu) collapse into
+    /// one write instead of serialising every setting and hitting the disk on each press.
+    /// </summary>
+    public static void RequestSave(float delaySeconds = 0.75f)
+    {
+        if (!loaded)
+            return;
+
+        if (!savePending)
+        {
+            savePending = true;
+            saveDueTime = Time.unscaledTime + delaySeconds;
+        }
+    }
+
+    /// <summary>Call every frame; performs the pending save once its delay has passed.</summary>
+    public static void Tick()
+    {
+        if (savePending && Time.unscaledTime >= saveDueTime)
+            Save();
+    }
+
+    /// <summary>Writes any pending save immediately.</summary>
+    public static void Flush()
+    {
+        if (savePending)
+            Save();
     }
 
     public static void ApplyButtonStates()
@@ -101,6 +137,8 @@ public static class Preferences
     {
         if (!loaded)
             return;
+
+        savePending = false;
 
         try
         {

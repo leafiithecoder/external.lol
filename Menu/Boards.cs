@@ -13,7 +13,7 @@ namespace externallol.Menu
 
     public class Boards
     {
-        public static string Title = $"external.lol {Main.ModInfoNotif("V1.5")}";
+        public static string Title = $"external.lol {Main.ModInfoNotif("V1.7")}";
 
         public static string MOTDDefault = "Welcome to external.lol! A menu made by Sharpz.\n " +
             "This menu is completely free and open sourced, if you paid for this menu you have been <color=red>scammed.</color>\n" +
@@ -21,10 +21,7 @@ namespace externallol.Menu
             "I am not responsible for any bans using this menu.\n" +
             "If you get banned while using this, it's your responsibility.\n\n<alpha=128>Made with <3 by Sharpz.<alpha=255>\n\n ";
 
-        public static string COCDefault = "Welcome to external.lol! A Gorilla Tag menu made by Sharpz.\n" +
-            "MOTU:\n" +
-            "Yesterday was history, tomorrow, is a mystery, but today is a <b>gift</b>.\n" +
-            "That is why it is called the present.";
+        public static string COCDefault = "hi guys :)";
 
         public static string MotdSetText = MOTDDefault;
         public static string COCSetText = COCDefault;
@@ -108,7 +105,7 @@ namespace externallol.Menu
 
             COCBodyText.text = COCSetText;
         }
-
+ 
         public static void ResetBoards()
         {
             MotdSetText = MOTDDefault;

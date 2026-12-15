@@ -48,12 +48,17 @@ public class NotificationManager : BaseUnityPlugin
     {
         if (!hasInit)
         {
-            if (GTPlayer.Instance?.mainCamera == null)
+            // ?. skips Unity's destroyed-object check, so test explicitly.
+            if (!PlayerGuard.HasPlayer || GTPlayer.Instance.mainCamera == null)
                 return;
 
             Init();
 
-            hasInit = true;
+            // Only done once Init actually found the camera and built the HUD.
+            hasInit = mainCamera != null;
+
+            if (!hasInit)
+                return;
         }
 
         if (hudObj2    == null ||
@@ -126,6 +131,9 @@ public class NotificationManager : BaseUnityPlugin
 
     private void Init()
     {
+        if (!PlayerGuard.HasPlayer || GTPlayer.Instance.mainCamera == null)
+            return;
+
         mainCamera   = GTPlayer.Instance.mainCamera.gameObject;
         hudObj       = new GameObject();
         hudObj2      = new GameObject();
@@ -183,6 +191,7 @@ public class NotificationManager : BaseUnityPlugin
                     NotificationManager.notificationText.text            += notificationText;
                     NotificationManager.notificationText.supportRichText =  true;
                     PreviousNotification                       =  notificationText;
+                    Debug.Log("Sent notif: " + notificationText);
                 }
             }
             catch
